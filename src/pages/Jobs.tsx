@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-hot-toast'
 import { Briefcase, Plus, Trash2, Eye, AlertCircle, FileText, Check, ExternalLink, Edit, Sparkles, Globe, Search, Layers, Calendar, Clock, Zap } from 'lucide-react'
@@ -11,6 +11,7 @@ import { DataTable } from '@/components/DataTable'
 import { ExternalJobSearchFilter } from '@/components/ExternalJobSearchFilter'
 import { ExternalJobCard } from '@/components/ExternalJobCard'
 import { getJobPlatform } from '@/utils/platform'
+import { getErrorMessage } from '@/utils/error'
 import { 
   useJobsQuery, 
   useScrapedJobsQuery,
@@ -71,7 +72,7 @@ export const Jobs: React.FC = () => {
   const [url, setUrl] = useState('')
   const [source, setSource] = useState('manual')
   const [status, setStatus] = useState<'active' | 'archived' | 'draft'>('active')
-  const [description, setDescription] = useState('')
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
 
   const [matches, setMatches] = useState<MatchResult[]>([])
   const [selectedMatch, setSelectedMatch] = useState<MatchResult | null>(null)
@@ -82,6 +83,8 @@ export const Jobs: React.FC = () => {
   const { data: editingJobDetails, isLoading: isEditingJobLoading } = useJobDetailsQuery(
     isEditOpen ? editingJobId : null
   )
+  const effectiveDescription =
+    descriptionDraft ?? (isEditOpen ? editingJobDetails?.description || '' : '')
 
   // Find active job summary from either tracked jobs or scraped jobs list, merging full details when loaded
   const summaryJob = jobs.find(j => (j._id || j.id) === selectedJobId) || 
@@ -91,33 +94,32 @@ export const Jobs: React.FC = () => {
       ? { ...summaryJob, ...selectedJobDetails }
       : (selectedJobDetails || summaryJob)
 
-  useEffect(() => {
-    if (isEditOpen && editingJobDetails?.description !== undefined) {
-      setDescription(editingJobDetails.description || '')
-    }
-  }, [isEditOpen, editingJobDetails])
+  const { mutate: mutateMatchResumes } = matchResumesMutation
 
-  // Automatically fetch matching resumes when selectedJobId changes
-  useEffect(() => {
-    if (selectedJobId) {
-      setIsMatchingLoading(true)
-      setSelectedMatch(null)
-      setMatches([])
-      matchResumesMutation.mutate(selectedJobId, {
-        onSuccess: (data) => {
-          setMatches(data)
-          if (data.length > 0) {
-            setSelectedMatch(data[0])
-          }
-          setIsMatchingLoading(false)
-        },
-        onError: (err: any) => {
-          toast.error(err.message || 'Failed to calculate resume matches.')
-          setIsMatchingLoading(false)
-        }
-      })
+  // Fetch matching resumes whenever the user inspects a job
+  const openJobInspector = useCallback((jobId: string | null) => {
+    if (!jobId) {
+      setSelectedJobId(null)
+      return
     }
-  }, [selectedJobId])
+    setSelectedJobId(jobId)
+    setIsMatchingLoading(true)
+    setSelectedMatch(null)
+    setMatches([])
+    mutateMatchResumes(jobId, {
+      onSuccess: (data) => {
+        setMatches(data)
+        if (data.length > 0) {
+          setSelectedMatch(data[0])
+        }
+        setIsMatchingLoading(false)
+      },
+      onError: (err: unknown) => {
+        toast.error(getErrorMessage(err, 'Failed to calculate resume matches.'))
+        setIsMatchingLoading(false)
+      },
+    })
+  }, [mutateMatchResumes])
 
   const handleFetchExternalJobs = async (payload: FetchExternalJobsPayload) => {
     try {
@@ -128,8 +130,8 @@ export const Jobs: React.FC = () => {
       } else {
         toast('No jobs found matching your search parameters.', { icon: '🔍' })
       }
-    } catch (err: any) {
-      toast.error('Failed to fetch jobs. Please check search parameters.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to fetch jobs. Please check search parameters.'))
     }
   }
 
@@ -138,21 +140,21 @@ export const Jobs: React.FC = () => {
   }
 
   const handleMatchResumes = (jobId: string) => {
-    setSelectedJobId(jobId)
+    openJobInspector(jobId)
   }
 
   const handleExtractKeywords = async (jobId: string) => {
     try {
       await extractKeywordsMutation.mutateAsync(jobId)
       toast.success('Tech stack and skills extracted successfully!')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to extract keywords.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to extract keywords.'))
     }
   }
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !company.trim() || !description.trim()) {
+    if (!title.trim() || !company.trim() || !effectiveDescription.trim()) {
       toast.error('Title, Company, and Job Description are required.')
       return
     }
@@ -166,7 +168,7 @@ export const Jobs: React.FC = () => {
         url: url.trim() || undefined,
         source: source || undefined,
         status,
-        description: description.trim(),
+        description: effectiveDescription.trim(),
       })
       toast.success('Job details registered and parsed successfully!')
       setIsAddOpen(false)
@@ -178,9 +180,9 @@ export const Jobs: React.FC = () => {
       setUrl('')
       setSource('manual')
       setStatus('active')
-      setDescription('')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to register job.')
+      setDescriptionDraft(null)
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to register job.'))
     }
   }
 
@@ -193,7 +195,7 @@ export const Jobs: React.FC = () => {
     setUrl('')
     setSource('manual')
     setStatus('active')
-    setDescription('')
+    setDescriptionDraft(null)
   }
 
   const closeEditModal = () => {
@@ -206,10 +208,10 @@ export const Jobs: React.FC = () => {
     setUrl('')
     setSource('manual')
     setStatus('active')
-    setDescription('')
+    setDescriptionDraft(null)
   }
 
-  const handleEditClick = (id: string) => {
+  const handleEditClick = useCallback((id: string) => {
     const jobToEdit = jobs.find((j) => (j._id || j.id) === id)
     if (jobToEdit) {
       setEditingJobId(id)
@@ -220,16 +222,16 @@ export const Jobs: React.FC = () => {
       setUrl(jobToEdit.url || '')
       setSource(jobToEdit.source || 'manual')
       setStatus(jobToEdit.status)
-      setDescription(jobToEdit.description || '')
+      setDescriptionDraft(jobToEdit.description ?? null)
       setIsEditOpen(true)
     }
-  }
+  }, [jobs])
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingJobId) return
 
-    if (!title.trim() || !company.trim() || !description.trim()) {
+    if (!title.trim() || !company.trim() || !effectiveDescription.trim()) {
       toast.error('Title, Company, and Job Description are required.')
       return
     }
@@ -244,16 +246,16 @@ export const Jobs: React.FC = () => {
         url: url.trim() || undefined,
         source: source || undefined,
         status,
-        description: description.trim(),
+        description: effectiveDescription.trim(),
       })
       toast.success('Job details updated successfully!')
       closeEditModal()
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update job details.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update job details.'))
     }
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = useCallback(async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this job description entry?')) return
 
     try {
@@ -262,10 +264,10 @@ export const Jobs: React.FC = () => {
       if (selectedJobId === id) {
         setSelectedJobId(null)
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete job.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete job.'))
     }
-  }
+  }, [deleteJobMutation, selectedJobId])
 
   const handleBulkDeleteJobs = async (selectedIds: string[], clearSelection: () => void) => {
     if (!window.confirm(`Are you sure you want to delete ${selectedIds.length} selected job description(s)?`)) return
@@ -277,12 +279,12 @@ export const Jobs: React.FC = () => {
       if (selectedJobId && selectedIds.includes(selectedJobId)) {
         setSelectedJobId(null)
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete selected jobs.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete selected jobs.'))
     }
   }
 
-  const showApplyOutcomeToast = (result: BulkApplyBatchStatus, isSingle: boolean) => {
+  const showApplyOutcomeToast = useCallback((result: BulkApplyBatchStatus, isSingle: boolean) => {
     const appliedCount = result.appliedCount || 0
     const actionCount = (result.requiresActionCount || 0) + (result.failedCount || 0)
     const firstIssue = result.submissionResults?.find((r) => r.status !== 'submitted')?.message
@@ -322,13 +324,15 @@ export const Jobs: React.FC = () => {
     } else {
       toast.error(renderContent, { duration: 6000 })
     }
-  }
+  }, [navigate])
+
+  const { mutateAsync: mutateBulkApplyAsync } = bulkApplyMutation
 
   const handleBulkApply = async (jobIdsToApply: string[], clearSelection?: () => void) => {
     if (jobIdsToApply.length === 0) return
 
     try {
-      const result = await bulkApplyMutation.mutateAsync({
+      const result = await mutateBulkApplyAsync({
         jobIds: jobIdsToApply,
         note: 'Applied via Bulk 1-Click Auto-Apply (Default Resume)',
         onProgress: (status) => setBulkApplyProgress(status),
@@ -341,30 +345,30 @@ export const Jobs: React.FC = () => {
       }
       setSelectedJobIds([])
       setSelectedScrapedJobIds([])
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to submit bulk applications.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to submit bulk applications.'))
     } finally {
       setBulkApplyProgress(null)
     }
   }
 
-  const handleDirectApplySingle = async (jobId: string) => {
+  const handleDirectApplySingle = useCallback(async (jobId: string) => {
     setApplyingJobId(jobId)
     try {
-      const result = await bulkApplyMutation.mutateAsync({
+      const result = await mutateBulkApplyAsync({
         jobIds: [jobId],
         note: 'Applied via 1-Click Auto-Apply (Default Resume)',
         onProgress: (status) => setBulkApplyProgress(status),
       })
 
       showApplyOutcomeToast(result, true)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to apply.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to apply.'))
     } finally {
       setApplyingJobId(null)
       setBulkApplyProgress(null)
     }
-  }
+  }, [mutateBulkApplyAsync, showApplyOutcomeToast])
 
   const handleToggleSelectScraped = (jobId: string) => {
     setSelectedScrapedJobIds((prev) =>
@@ -530,7 +534,7 @@ export const Jobs: React.FC = () => {
             <Button
               variant="primary"
               size="sm"
-              onClick={() => setSelectedJobId(jobId || null)}
+              onClick={() => openJobInspector(jobId || null)}
               className="!py-1.5 !px-3 text-xs flex items-center gap-1"
               title="Inspect matches"
             >
@@ -560,7 +564,15 @@ export const Jobs: React.FC = () => {
       }
     }
   ],
-    [bulkApplyMutation.isPending, applyingJobId, deleteJobMutation.isPending]
+    [
+      bulkApplyMutation.isPending,
+      applyingJobId,
+      deleteJobMutation.isPending,
+      handleDelete,
+      handleDirectApplySingle,
+      handleEditClick,
+      openJobInspector,
+    ]
   )
 
   const addJobFooter = (
@@ -939,7 +951,7 @@ export const Jobs: React.FC = () => {
             <Select
               label="Status"
               value={status}
-              onChange={(e) => setStatus(e.target.value as any)}
+              onChange={(e) => setStatus(e.target.value as 'active' | 'archived' | 'draft')}
               options={[
                 { value: 'active', label: 'Active' },
                 { value: 'draft', label: 'Draft' },
@@ -974,14 +986,9 @@ export const Jobs: React.FC = () => {
 
           <TextArea
             label="Job Description Details"
-            placeholder={
-              isEditingJobLoading && !description
-                ? 'Loading full job description...'
-                : 'Paste the full job requirements, skills, and responsibility details here...'
-            }
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            disabled={isEditingJobLoading && !description}
+            placeholder="Paste the full job requirements, skills, and responsibility details here..."
+            value={effectiveDescription}
+            onChange={(e) => setDescriptionDraft(e.target.value)}
             rows={6}
             required
           />
@@ -1030,7 +1037,7 @@ export const Jobs: React.FC = () => {
             <Select
               label="Status"
               value={status}
-              onChange={(e) => setStatus(e.target.value as any)}
+              onChange={(e) => setStatus(e.target.value as 'active' | 'archived' | 'draft')}
               options={[
                 { value: 'active', label: 'Active' },
                 { value: 'draft', label: 'Draft' },
@@ -1066,13 +1073,13 @@ export const Jobs: React.FC = () => {
           <TextArea
             label="Job Description Details"
             placeholder={
-              isEditingJobLoading && !description
+              isEditingJobLoading && !effectiveDescription
                 ? 'Loading full job description...'
                 : 'Paste the full job requirements, skills, and responsibility details here...'
             }
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            disabled={isEditingJobLoading && !description}
+            value={effectiveDescription}
+            onChange={(e) => setDescriptionDraft(e.target.value)}
+            disabled={isEditingJobLoading && !effectiveDescription}
             rows={6}
             required
           />

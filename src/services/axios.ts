@@ -50,9 +50,15 @@ axiosInstance.interceptors.response.use(
           }
         }
       } catch (refreshError) {
-        // Refresh token failed or expired -> log out user
+        // Refresh token failed or expired -> clear all client session artifacts & redirect
         localStorage.removeItem('token')
         localStorage.removeItem('refreshToken')
+        localStorage.removeItem('user')
+        try {
+          sessionStorage.removeItem('career_copilot_scraped_jobs')
+        } catch {
+          // Ignore storage errors
+        }
         window.location.href = '/login'
         return Promise.reject(refreshError)
       }

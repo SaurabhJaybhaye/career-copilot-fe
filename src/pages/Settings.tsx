@@ -1,62 +1,56 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'react-hot-toast'
 import { User as UserIcon, Moon, Sun, Bell, Loader2, Zap, Laptop, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/Button'
 import { Input } from '@/components/Input'
 import { Select } from '@/components/Select'
+import type { User } from '@/features/auth/authSlice'
 import { useProfileQuery, useUpdateProfileMutation } from '@/hooks/useProfile'
+import { getErrorMessage } from '@/utils/error'
 
-export const Settings: React.FC = () => {
-  const { data: profile, isLoading } = useProfileQuery()
+interface SettingsContentProps {
+  profile?: User
+}
+
+const SettingsContent: React.FC<SettingsContentProps> = ({ profile }) => {
   const updateProfileMutation = useUpdateProfileMutation()
 
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [email, setEmail] = useState('')
+  const [firstName, setFirstName] = useState(profile?.firstName || '')
+  const [lastName, setLastName] = useState(profile?.lastName || '')
+  const email = profile?.email || ''
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const profileTheme = profile?.preferences?.theme
+    if (profileTheme === 'light' || profileTheme === 'dark') {
+      return profileTheme
+    }
     return (localStorage.getItem('theme') as 'light' | 'dark') || 'light'
   })
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true)
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    profile?.preferences?.notificationsEnabled !== false
+  )
 
   // Auto-Apply Profile State
   const [linkedinCookie, setLinkedinCookie] = useState('')
-  const [phone, setPhone] = useState('')
-  const [location, setLocation] = useState('')
-  const [linkedinUrl, setLinkedinUrl] = useState('')
-  const [githubUrl, setGithubUrl] = useState('')
-  const [portfolioUrl, setPortfolioUrl] = useState('')
-  const [workAuthorization, setWorkAuthorization] = useState('US_CITIZEN')
-  const [yearsOfExperience, setYearsOfExperience] = useState(3)
-  const [expectedSalary, setExpectedSalary] = useState('')
-  const [noticePeriod, setNoticePeriod] = useState('Immediate')
-  const [browserHeadless, setBrowserHeadless] = useState(false)
-
-  // Populate local states when backend query updates
-  useEffect(() => {
-    if (profile) {
-      setFirstName(profile.firstName || '')
-      setLastName(profile.lastName || '')
-      setEmail(profile.email || '')
-      if (profile.preferences) {
-        setNotificationsEnabled(profile.preferences.notificationsEnabled !== false)
-        if (profile.preferences.theme === 'light' || profile.preferences.theme === 'dark') {
-          setTheme(profile.preferences.theme)
-        }
-      }
-      if (profile.autoApplyProfile) {
-        setPhone(profile.autoApplyProfile.phone || '')
-        setLocation(profile.autoApplyProfile.location || '')
-        setLinkedinUrl(profile.autoApplyProfile.linkedinUrl || '')
-        setGithubUrl(profile.autoApplyProfile.githubUrl || '')
-        setPortfolioUrl(profile.autoApplyProfile.portfolioUrl || '')
-        setWorkAuthorization(profile.autoApplyProfile.workAuthorization || 'US_CITIZEN')
-        setYearsOfExperience(profile.autoApplyProfile.yearsOfExperience ?? 3)
-        setExpectedSalary(profile.autoApplyProfile.expectedSalary || '')
-        setNoticePeriod(profile.autoApplyProfile.noticePeriod || 'Immediate')
-        setBrowserHeadless(profile.autoApplyProfile.browserHeadless === true)
-      }
-    }
-  }, [profile])
+  const [phone, setPhone] = useState(profile?.autoApplyProfile?.phone || '')
+  const [location, setLocation] = useState(profile?.autoApplyProfile?.location || '')
+  const [linkedinUrl, setLinkedinUrl] = useState(profile?.autoApplyProfile?.linkedinUrl || '')
+  const [githubUrl, setGithubUrl] = useState(profile?.autoApplyProfile?.githubUrl || '')
+  const [portfolioUrl, setPortfolioUrl] = useState(profile?.autoApplyProfile?.portfolioUrl || '')
+  const [workAuthorization, setWorkAuthorization] = useState(
+    profile?.autoApplyProfile?.workAuthorization || 'US_CITIZEN'
+  )
+  const [yearsOfExperience, setYearsOfExperience] = useState(
+    profile?.autoApplyProfile?.yearsOfExperience ?? 3
+  )
+  const [expectedSalary, setExpectedSalary] = useState(
+    profile?.autoApplyProfile?.expectedSalary || ''
+  )
+  const [noticePeriod, setNoticePeriod] = useState(
+    profile?.autoApplyProfile?.noticePeriod || 'Immediate'
+  )
+  const [browserHeadless, setBrowserHeadless] = useState(
+    profile?.autoApplyProfile?.browserHeadless === true
+  )
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -71,8 +65,8 @@ export const Settings: React.FC = () => {
         lastName,
       })
       toast.success('Profile details saved successfully!')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to save profile details.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to save profile details.'))
     }
   }
 
@@ -98,8 +92,8 @@ export const Settings: React.FC = () => {
       })
       setLinkedinCookie('')
       toast.success('Auto-Apply credentials and browser settings saved!')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to save auto-apply settings.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to save auto-apply settings.'))
     }
   }
 
@@ -112,8 +106,8 @@ export const Settings: React.FC = () => {
       })
       setLinkedinCookie('')
       toast.success('Saved LinkedIn cookie cleared.')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to clear LinkedIn cookie.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to clear LinkedIn cookie.'))
     }
   }
 
@@ -140,9 +134,9 @@ export const Settings: React.FC = () => {
         },
       })
       toast.success(`Switched to ${nextTheme === 'dark' ? 'Dark' : 'Light'} Mode`)
-    } catch (err: any) {
+    } catch (err: unknown) {
       applyTheme(previousTheme)
-      toast.error(err.message || 'Failed to save theme preference.')
+      toast.error(getErrorMessage(err, 'Failed to save theme preference.'))
     }
   }
 
@@ -154,18 +148,9 @@ export const Settings: React.FC = () => {
         },
       })
       toast.success('Notification preferences updated!')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update notification rules.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update notification rules.'))
     }
-  }
-
-  if (isLoading) {
-    return (
-      <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-4">
-        <Loader2 className="animate-spin h-10 w-10 text-violet-600" />
-        <p className="text-sm font-semibold text-slate-500">Loading settings profile...</p>
-      </div>
-    )
   }
 
   return (
@@ -440,4 +425,19 @@ export const Settings: React.FC = () => {
       </div>
     </div>
   )
+}
+
+export const Settings: React.FC = () => {
+  const { data: profile, isLoading } = useProfileQuery()
+
+  if (isLoading) {
+    return (
+      <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-4">
+        <Loader2 className="animate-spin h-10 w-10 text-violet-600" />
+        <p className="text-sm font-semibold text-slate-500">Loading settings profile...</p>
+      </div>
+    )
+  }
+
+  return <SettingsContent key={profile?.id || 'default'} profile={profile} />
 }

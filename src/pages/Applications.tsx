@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import axiosInstance from '@/services/axios'
 import { API_ENDPOINTS } from '@/services/endpoints'
+import { downloadProtectedFile } from '@/utils/download'
+import { getErrorMessage } from '@/utils/error'
 import { Button } from '@/components/Button'
 import { Input, TextArea } from '@/components/Input'
 import { Select } from '@/components/Select'
@@ -145,8 +147,8 @@ export const Applications: React.FC = () => {
       setStatus('applied')
       setAppliedAt(new Date().toISOString().split('T')[0])
       setNote('')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to register application.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to register application.'))
     }
   }
 
@@ -192,8 +194,8 @@ export const Applications: React.FC = () => {
           note: `Tracked application in ${targetStatus} stage from Saved Jobs`,
         })
         toast.success(`Job application tracked in ${targetStatus} phase!`)
-      } catch (err: any) {
-        toast.error(err.message || 'Failed to track application.')
+      } catch (err: unknown) {
+        toast.error(getErrorMessage(err, 'Failed to track application.'))
       }
       return
     }
@@ -211,8 +213,8 @@ export const Applications: React.FC = () => {
         note: `Moved application status from ${app.status} to ${targetStatus}`,
       })
       toast.success(`Pipeline updated to ${targetStatus}!`)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update application status.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update application status.'))
     }
   }
 
@@ -230,8 +232,8 @@ export const Applications: React.FC = () => {
       })
       toast.success('Application comment/note updated!')
       setNewNote('')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update note.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update note.'))
     } finally {
       setIsAddingNote(false)
     }
@@ -246,8 +248,8 @@ export const Applications: React.FC = () => {
       await deleteApplicationMutation.mutateAsync(selectedAppId)
       toast.success('Application tracking removed.')
       setSelectedAppId(null)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to remove application.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to remove application.'))
     }
   }
 
@@ -260,8 +262,8 @@ export const Applications: React.FC = () => {
       const blobUrl = URL.createObjectURL(response.data)
       window.open(blobUrl, '_blank', 'noopener,noreferrer')
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to load submission screenshot.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to load submission screenshot.'))
     } finally {
       setIsLoadingScreenshot(false)
     }
@@ -685,15 +687,19 @@ export const Applications: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <a
-                  href={`http://127.0.0.1:5000${activeApp.resumeId.fileUrl}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-2 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-300 transition"
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadProtectedFile(
+                      API_ENDPOINTS.RESUMES.DOWNLOAD(activeApp.resumeId!._id || activeApp.resumeId!.id),
+                      `${activeApp.resumeId!.title}.${activeApp.resumeId!.fileType || 'pdf'}`
+                    ).catch((err: unknown) => toast.error(getErrorMessage(err, 'Failed to download linked resume.')))
+                  }
+                  className="p-2 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-300 transition cursor-pointer"
                   title="Download linked CV"
                 >
                   <Download className="h-4 w-4" />
-                </a>
+                </button>
               </div>
             ) : (
               <div className="text-xs text-slate-400 italic p-3 bg-slate-50 dark:bg-slate-900/20 rounded-xl text-center">

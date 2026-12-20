@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { toast } from 'react-hot-toast'
 import { Send, Check, Copy, Save, Mail, FileText, RefreshCw, Eye, Download, Trash2 } from 'lucide-react'
 import { Button } from '@/components/Button'
@@ -6,11 +6,15 @@ import { TextArea } from '@/components/Input'
 import { Modal } from '@/components/Modal'
 import { DataTable, type Column } from '@/components/DataTable'
 import { MarkdownPreview } from '@/components/MarkdownPreview'
+import { API_ENDPOINTS } from '@/services/endpoints'
+import { downloadProtectedFile } from '@/utils/download'
+import { getErrorMessage } from '@/utils/error'
 import { useGenerateCoverLetterMutation } from '@/hooks/useAICopilot'
 import {
   useCoverLettersQuery,
   useSaveCoverLetterMutation,
   useDeleteCoverLetterMutation,
+  type CoverLetter,
 } from '@/hooks/useCoverLetters'
 
 interface CoverLetterTabProps {
@@ -84,7 +88,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
     }
   }
 
-  const handleDeleteCoverLetter = async (id: string) => {
+  const handleDeleteCoverLetter = useCallback(async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this cover letter?')) return
 
     try {
@@ -93,11 +97,10 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
       if (selectedLetterId === id) {
         setSelectedLetterId(null)
       }
-    } catch (err) {
-      const error = err as Error
-      toast.error(error.message || 'Failed to delete cover letter.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete cover letter.'))
     }
-  }
+  }, [deleteCoverLetterMutation, selectedLetterId])
 
   const handleCopyText = (text: string, setCopiedFlag?: (val: boolean) => void) => {
     navigator.clipboard.writeText(text)
@@ -136,7 +139,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
     [jobs]
   )
 
-  const coverLetterColumns = useMemo<Column<any>[]>(
+  const coverLetterColumns = useMemo<Column<CoverLetter>[]>(
     () => [
       {
         header: 'Document Title',
@@ -192,15 +195,19 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
             >
               <Eye className="h-4 w-4" />
             </Button>
-            <a
-              href={`http://127.0.0.1:5000${row.fileUrl}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center p-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition select-none disabled:opacity-50"
+            <button
+              type="button"
+              onClick={() =>
+                downloadProtectedFile(
+                  API_ENDPOINTS.COVER_LETTERS.DOWNLOAD(row._id || row.id),
+                  `${row.title}.pdf`
+                ).catch((err: unknown) => toast.error(getErrorMessage(err, 'Failed to download cover letter.')))
+              }
+              className="inline-flex items-center p-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition select-none cursor-pointer"
               title="Download PDF"
             >
               <Download className="h-4 w-4" />
-            </a>
+            </button>
             <Button
               variant="danger"
               size="sm"
@@ -215,7 +222,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
         ),
       },
     ],
-    [jobsById, deleteCoverLetterMutation.isPending]
+    [jobsById, deleteCoverLetterMutation.isPending, handleDeleteCoverLetter]
   )
 
   return (
@@ -401,14 +408,18 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
               <span className="text-xs text-slate-400 dark:text-slate-400">
                 Created: {new Date(activeCoverLetter.createdAt).toLocaleString()}
               </span>
-              <a
-                href={`http://127.0.0.1:5000${activeCoverLetter.fileUrl}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center text-xs font-bold text-violet-650 hover:text-violet-500 hover:underline dark:text-violet-400"
+              <button
+                type="button"
+                onClick={() =>
+                  downloadProtectedFile(
+                    API_ENDPOINTS.COVER_LETTERS.DOWNLOAD(activeCoverLetter._id || activeCoverLetter.id),
+                    `${activeCoverLetter.title}.pdf`
+                  ).catch((err: unknown) => toast.error(getErrorMessage(err, 'Failed to download cover letter.')))
+                }
+                className="inline-flex items-center text-xs font-bold text-violet-650 hover:text-violet-500 hover:underline dark:text-violet-400 cursor-pointer"
               >
                 <Download className="mr-1 h-3.5 w-3.5" /> Download PDF
-              </a>
+              </button>
             </div>
 
             <TextArea

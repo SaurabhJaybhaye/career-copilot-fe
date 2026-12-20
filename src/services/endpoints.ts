@@ -15,6 +15,7 @@ export const API_ENDPOINTS = {
     LIST: '/resumes',
     UPLOAD: '/resumes',
     DETAILS: (id: string) => `/resumes/${id}`,
+    DOWNLOAD: (id: string) => `/resumes/${id}/download`,
     UPDATE: (id: string) => `/resumes/${id}`,
     DELETE: (id: string) => `/resumes/${id}`,
     BULK_DELETE: '/resumes/bulk-delete',
@@ -83,6 +84,7 @@ export const API_ENDPOINTS = {
   COVER_LETTERS: {
     LIST: '/cover-letters',
     DETAILS: (id: string) => `/cover-letters/${id}`,
+    DOWNLOAD: (id: string) => `/cover-letters/${id}/download`,
     DELETE: (id: string) => `/cover-letters/${id}`,
   },
 } as const

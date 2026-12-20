@@ -5,6 +5,9 @@ import { Input } from './Input'
 import { Select } from './Select'
 import type { FetchExternalJobsPayload } from '@/hooks/useJobs'
 
+type PostedOnOption = NonNullable<FetchExternalJobsPayload['postedOn']> | ''
+type ExperienceLevelOption = NonNullable<FetchExternalJobsPayload['experienceLevel']> | ''
+
 export interface ExternalJobSearchFilterProps {
   onSearch: (payload: FetchExternalJobsPayload) => void
   isLoading?: boolean
@@ -123,7 +126,7 @@ export const ExternalJobSearchFilter: React.FC<ExternalJobSearchFilterProps> = (
           <Select
             label="Date Posted"
             value={postedOn}
-            onChange={(e) => setPostedOn(e.target.value as any)}
+            onChange={(e) => setPostedOn(e.target.value as PostedOnOption)}
             placeholder="Anytime"
             options={[
               { value: '24h', label: 'Past 24 Hours' },
@@ -135,7 +138,7 @@ export const ExternalJobSearchFilter: React.FC<ExternalJobSearchFilterProps> = (
           <Select
             label="Experience Level"
             value={experienceLevel}
-            onChange={(e) => setExperienceLevel(e.target.value as any)}
+            onChange={(e) => setExperienceLevel(e.target.value as ExperienceLevelOption)}
             placeholder="Any Experience Level"
             options={[
               { value: 'internship', label: 'Internship' },

@@ -25,6 +25,9 @@ import { Input, TextArea } from '@/components/Input'
 import { Badge } from '@/components/Badge'
 import { Modal } from '@/components/Modal'
 import { DataTable } from '@/components/DataTable'
+import { API_ENDPOINTS } from '@/services/endpoints'
+import { downloadProtectedFile } from '@/utils/download'
+import { getErrorMessage } from '@/utils/error'
 import { 
   useResumesQuery, 
   useUploadResumeMutation, 
@@ -32,7 +35,12 @@ import {
   useDeleteResumeMutation,
   useDeleteResumesBulkMutation,
 } from '@/hooks/useResumes'
-import type { Resume } from '@/hooks/useResumes'
+import type {
+  Resume,
+  ResumeWorkExperienceItem,
+  ResumeEducationItem,
+  ResumeProjectItem,
+} from '@/hooks/useResumes'
 
 // Tag Manager helper component for editing list tags in verification form
 interface TagManagerProps {
@@ -144,17 +152,12 @@ export const ResumeBuilder: React.FC = () => {
 
   const [newLinkInput, setNewLinkInput] = useState('')
 
-  // Set timeout to switch phases
+  // Switch upload progress text while upload mutation stays pending
   React.useEffect(() => {
-    let timer: any
-    if (uploadResumeMutation.isPending) {
-      setUploadPhase('extracting')
-      timer = setTimeout(() => {
-        setUploadPhase('parsing')
-      }, 5000)
-    } else {
-      setUploadPhase('extracting')
-    }
+    if (!uploadResumeMutation.isPending) return
+    const timer = setTimeout(() => {
+      setUploadPhase('parsing')
+    }, 5000)
     return () => clearTimeout(timer)
   }, [uploadResumeMutation.isPending])
 
@@ -227,6 +230,7 @@ export const ResumeBuilder: React.FC = () => {
       return
     }
 
+    setUploadPhase('extracting')
     try {
       const parsedResume = await uploadResumeMutation.mutateAsync({
         file,
@@ -242,8 +246,8 @@ export const ResumeBuilder: React.FC = () => {
       if (parsedResume) {
         startVerification(parsedResume)
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to upload and parse resume.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to upload and parse resume.'))
     }
   }
 
@@ -274,8 +278,8 @@ export const ResumeBuilder: React.FC = () => {
       })
       toast.success('Profile and resume data finalized successfully!')
       setVerifyingResume(null)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to finalize resume updates.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to finalize resume updates.'))
     }
   }
 
@@ -287,24 +291,24 @@ export const ResumeBuilder: React.FC = () => {
       await deleteResumeMutation.mutateAsync(verifyingResume.id)
       toast.success('Resume draft discarded.')
       setVerifyingResume(null)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete resume draft.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete resume draft.'))
     }
   }
 
-  const handleMakeDefault = async (id: string) => {
+  const handleMakeDefault = useCallback(async (id: string) => {
     try {
       await updateResumeMutation.mutateAsync({
         id,
         isDefault: true,
       })
       toast.success('Default resume updated!')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to set default resume.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to set default resume.'))
     }
-  }
+  }, [updateResumeMutation])
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = useCallback(async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this resume?')) return
 
     try {
@@ -313,10 +317,10 @@ export const ResumeBuilder: React.FC = () => {
       if (selectedResumeId === id) {
         setSelectedResumeId(null)
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete resume.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete resume.'))
     }
-  }
+  }, [deleteResumeMutation, selectedResumeId])
 
   const handleBulkDeleteResumes = async (selectedIds: string[], clearSelection: () => void) => {
     if (!window.confirm(`Are you sure you want to delete ${selectedIds.length} selected resume(s)?`)) return
@@ -328,8 +332,8 @@ export const ResumeBuilder: React.FC = () => {
       if (selectedResumeId && selectedIds.includes(selectedResumeId)) {
         setSelectedResumeId(null)
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete selected resumes.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete selected resumes.'))
     }
   }
 
@@ -356,7 +360,11 @@ export const ResumeBuilder: React.FC = () => {
     setEditExperience(editExperience.filter((_, i) => i !== index))
   }
 
-  const updateExperienceItem = (index: number, key: string, val: any) => {
+  const updateExperienceItem = (
+    index: number,
+    key: keyof ResumeWorkExperienceItem,
+    val: string | string[]
+  ) => {
     setEditExperience(editExperience.map((item, i) => i === index ? { ...item, [key]: val } : item))
   }
 
@@ -391,7 +399,7 @@ export const ResumeBuilder: React.FC = () => {
     setEditEducation(editEducation.filter((_, i) => i !== index))
   }
 
-  const updateEducationItem = (index: number, key: string, val: any) => {
+  const updateEducationItem = (index: number, key: keyof ResumeEducationItem, val: string) => {
     setEditEducation(editEducation.map((item, i) => i === index ? { ...item, [key]: val } : item))
   }
 
@@ -404,7 +412,11 @@ export const ResumeBuilder: React.FC = () => {
     setEditProjects(editProjects.filter((_, i) => i !== index))
   }
 
-  const updateProjectItem = (index: number, key: string, val: any) => {
+  const updateProjectItem = (
+    index: number,
+    key: keyof ResumeProjectItem,
+    val: string | string[]
+  ) => {
     setEditProjects(editProjects.map((item, i) => i === index ? { ...item, [key]: val } : item))
   }
 
@@ -510,7 +522,7 @@ export const ResumeBuilder: React.FC = () => {
       )
     }
   ],
-    [updateResumeMutation.isPending, deleteResumeMutation.isPending]
+    [updateResumeMutation.isPending, deleteResumeMutation.isPending, handleMakeDefault, handleDelete]
   )
 
   // If in Verify & Save Wizard Mode
@@ -1105,14 +1117,18 @@ export const ResumeBuilder: React.FC = () => {
               <span className="text-xs text-slate-400 dark:text-slate-400">
                 Uploaded: {new Date(activeResume.createdAt).toLocaleString()}
               </span>
-              <a
-                href={`http://127.0.0.1:5000${activeResume.fileUrl}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center text-xs font-bold text-violet-650 hover:text-violet-500 hover:underline dark:text-violet-400"
+              <button
+                type="button"
+                onClick={() =>
+                  downloadProtectedFile(
+                    API_ENDPOINTS.RESUMES.DOWNLOAD(activeResume._id || activeResume.id),
+                    `${activeResume.title}.${activeResume.fileType || 'pdf'}`
+                  ).catch((err: unknown) => toast.error(getErrorMessage(err, 'Failed to download resume.')))
+                }
+                className="inline-flex items-center text-xs font-bold text-violet-650 hover:text-violet-500 hover:underline dark:text-violet-400 cursor-pointer"
               >
                 <Download className="mr-1 h-3.5 w-3.5" /> Download Document
-              </a>
+              </button>
             </div>
 
             {/* Extracted Core Skills */}

@@ -48,13 +48,13 @@ export const useResumeAnalyticsQuery = () => {
         success: boolean
         message: string
         data: {
-          resumes: ResumeAnalyticsItem[]
+          resumes?: ResumeAnalyticsItem[]
           resumeStats?: ResumeAnalyticsItem[]
         }
       }>(API_ENDPOINTS.ANALYTICS.RESUMES)
 
       // Map safely using backend's resumes field first, then fallback to resumeStats
-      return (response as any).data?.resumes || (response as any).data?.resumeStats || []
+      return response.data?.resumes || response.data?.resumeStats || []
     },
     staleTime: 60_000,
   })
@@ -67,14 +67,18 @@ export const useApplicationAnalyticsQuery = () => {
       const response = await api.get<{
         success: boolean
         message: string
-        data: {
-          timeline: ApplicationAnalyticsItem[]
-          monthlyTrends?: ApplicationAnalyticsItem[]
-        }
+        data:
+          | ApplicationAnalyticsItem[]
+          | {
+              timeline?: ApplicationAnalyticsItem[]
+              monthlyTrends?: ApplicationAnalyticsItem[]
+            }
       }>(API_ENDPOINTS.ANALYTICS.APPLICATIONS)
 
       // Map safely using backend's timeline field first, then fallback
-      const trends = (response as any).data?.timeline || (response as any).data?.monthlyTrends || (response as any).data || []
+      const data = response.data
+      if (Array.isArray(data)) return data
+      const trends = data?.timeline || data?.monthlyTrends || []
       return Array.isArray(trends) ? trends : []
     },
     staleTime: 60_000,
@@ -88,14 +92,18 @@ export const useSourceAnalyticsQuery = () => {
       const response = await api.get<{
         success: boolean
         message: string
-        data: {
-          sources: SourceAnalyticsItem[]
-          sourceCounts?: SourceAnalyticsItem[]
-        }
+        data:
+          | SourceAnalyticsItem[]
+          | {
+              sources?: SourceAnalyticsItem[]
+              sourceCounts?: SourceAnalyticsItem[]
+            }
       }>(API_ENDPOINTS.ANALYTICS.SOURCES)
 
       // Map safely using backend's sources field first, then fallback
-      const counts = (response as any).data?.sources || (response as any).data?.sourceCounts || (response as any).data || []
+      const data = response.data
+      if (Array.isArray(data)) return data
+      const counts = data?.sources || data?.sourceCounts || []
       return Array.isArray(counts) ? counts : []
     },
     staleTime: 60_000,
@@ -109,13 +117,16 @@ export const useConversionAnalyticsQuery = () => {
       const response = await api.get<{
         success: boolean
         message: string
-        data: {
-          conversions: ConversionAnalytics
-        }
+        data:
+          | ConversionAnalytics
+          | {
+              conversions?: ConversionAnalytics
+            }
       }>(API_ENDPOINTS.ANALYTICS.CONVERSIONS)
 
       // Map safely using backend's conversions wrapper first, then fallback
-      return (response as any).data?.conversions || response.data
+      const data = response.data as { conversions?: ConversionAnalytics } & ConversionAnalytics
+      return data?.conversions || data
     },
     staleTime: 60_000,
   })

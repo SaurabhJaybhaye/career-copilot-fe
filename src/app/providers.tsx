@@ -6,14 +6,15 @@ import { RouterProvider } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { store } from './store'
 import { router } from './routes'
+import { getErrorStatus } from '@/utils/error'
 
 // Configured QueryClient
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      retry: (failureCount, error: any) => {
-        const status = error?.response?.status || error?.status
+      retry: (failureCount, error: unknown) => {
+        const status = getErrorStatus(error)
         if (status === 429 || status === 400 || status === 401 || status === 403 || status === 404) {
           return false
         }
@@ -38,7 +39,9 @@ const AppBootstrap: React.FC<{ children: React.ReactNode }> = ({ children }) => 
         if (cachedUser) {
           savedTheme = JSON.parse(cachedUser)?.preferences?.theme
         }
-      } catch {}
+      } catch {
+        // Ignore invalid cached user JSON
+      }
     }
     const activeTheme = savedTheme === 'dark' ? 'dark' : 'light'
     if (activeTheme === 'dark') {

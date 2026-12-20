@@ -6,6 +6,7 @@ import { Input } from '@/components/Input'
 import { Button } from '@/components/Button'
 import { api } from '@/services/api'
 import { API_ENDPOINTS } from '@/services/endpoints'
+import { getErrorMessage } from '@/utils/error'
 
 const forgotPasswordSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -33,8 +34,8 @@ export const ForgotPassword: React.FC = () => {
       await api.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD, { email })
       toast.success('Password reset link sent to your email!')
       setEmail('')
-    } catch (err: any) {
-      const message = err.message || 'Failed to send reset link. Please try again.'
+    } catch (err: unknown) {
+      const message = getErrorMessage(err, 'Failed to send reset link. Please try again.')
       toast.error(message)
     } finally {
       setIsLoading(false)

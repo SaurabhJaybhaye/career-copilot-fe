@@ -168,7 +168,7 @@ export function getJobPlatform(job?: { source?: string | null; url?: string | nu
           </svg>
         )
       }
-    } catch (e) {
+    } catch {
       // fallback
     }
   }

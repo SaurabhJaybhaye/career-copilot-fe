@@ -27,6 +27,7 @@ import { Button } from '@/components/Button'
 import { Input, TextArea } from '@/components/Input'
 import { Select } from '@/components/Select'
 import { Modal } from '@/components/Modal'
+import { getErrorMessage } from '@/utils/error'
 
 export const Dashboard: React.FC = () => {
   const { data: summary, isLoading: isSummaryLoading } = useDashboardSummaryQuery()
@@ -67,8 +68,8 @@ export const Dashboard: React.FC = () => {
       setFollowUpDesc('')
       setFollowUpDate('')
       setFollowUpJobId('')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to schedule reminder.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to schedule reminder.'))
     }
   }
 
@@ -77,8 +78,8 @@ export const Dashboard: React.FC = () => {
     try {
       await deleteFollowUpMutation.mutateAsync(id)
       toast.success('Reminder removed.')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete reminder.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete reminder.'))
     }
   }
 

@@ -6,6 +6,7 @@ import { Input, PasswordInput } from '@/components/Input'
 import { Button } from '@/components/Button'
 import { api } from '@/services/api'
 import { API_ENDPOINTS } from '@/services/endpoints'
+import { getErrorMessage } from '@/utils/error'
 
 const signupSchema = z
   .object({
@@ -65,8 +66,8 @@ export const Signup: React.FC = () => {
 
       toast.success('Account created successfully! Please login.')
       navigate('/login')
-    } catch (err: any) {
-      const message = err.message || 'Registration failed. Please try again.'
+    } catch (err: unknown) {
+      const message = getErrorMessage(err, 'Registration failed. Please try again.')
       toast.error(message)
     } finally {
       setIsLoading(false)

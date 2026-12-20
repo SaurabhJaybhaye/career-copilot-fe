@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { toast } from 'react-hot-toast'
 import { 
   Users, 
@@ -18,6 +18,7 @@ import { Select } from '@/components/Select'
 import { Badge } from '@/components/Badge'
 import { Modal } from '@/components/Modal'
 import { DataTable } from '@/components/DataTable'
+import { getErrorMessage } from '@/utils/error'
 import { 
   useReferralsQuery, 
   useCreateReferralMutation, 
@@ -120,8 +121,8 @@ export const Referrals: React.FC = () => {
       })
       toast.success('Referral contact registered successfully!')
       setIsAddOpen(false)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to add referral.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to add referral.'))
     }
   }
 
@@ -138,22 +139,22 @@ export const Referrals: React.FC = () => {
       })
       toast.success('Referral log updated successfully!')
       closeEditDrawer()
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update referral details.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update referral details.'))
     }
   }
 
   // Delete referral contact handler
-  const handleDelete = async (id: string) => {
+  const handleDelete = useCallback(async (id: string) => {
     if (!window.confirm('Are you sure you want to remove this referral tracking record?')) return
 
     try {
       await deleteReferralMutation.mutateAsync(id)
       toast.success('Referral tracking removed.')
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to remove referral.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to remove referral.'))
     }
-  }
+  }, [deleteReferralMutation])
 
   // AI template copy mechanism
   const getAIOutreachMessage = (ref: Referral) => {
@@ -225,7 +226,7 @@ export const Referrals: React.FC = () => {
         </div>
       ),
       sortable: true,
-      sortKey: 'jobId' as any
+      sortKey: 'jobId' as keyof Referral
     },
     {
       header: 'Tracking Notes',
@@ -285,7 +286,7 @@ export const Referrals: React.FC = () => {
       )
     }
   ],
-    [deleteReferralMutation.isPending]
+    [deleteReferralMutation.isPending, handleDelete]
   )
 
   // Modals Header Action elements

@@ -1,16 +1,16 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { Button } from './Button'
 import { Select } from './Select'
 
-export interface Column<T extends Record<string, any>> {
+export interface Column<T extends object> {
   header: string
   accessor: keyof T | ((row: T) => React.ReactNode)
   sortable?: boolean
   sortKey?: keyof T
 }
 
-export interface DataTableProps<T extends Record<string, any>> {
+export interface DataTableProps<T extends object> {
   columns: Column<T>[]
   data: T[]
   pageSize?: number
@@ -27,7 +27,7 @@ export interface DataTableProps<T extends Record<string, any>> {
   renderBulkActions?: (selectedIds: string[], clearSelection: () => void) => React.ReactNode
 }
 
-interface DataTableRowProps<T extends Record<string, any>> {
+interface DataTableRowProps<T extends object> {
   row: T
   rowId: string
   columns: Column<T>[]
@@ -36,7 +36,7 @@ interface DataTableRowProps<T extends Record<string, any>> {
   onToggleRow: (id: string) => void
 }
 
-function DataTableRow<T extends Record<string, any>>({
+function DataTableRow<T extends object>({
   row,
   rowId,
   columns,
@@ -78,7 +78,7 @@ function DataTableRow<T extends Record<string, any>>({
 
 const MemoizedDataTableRow = React.memo(DataTableRow) as typeof DataTableRow
 
-export function DataTable<T extends Record<string, any>>({
+export function DataTable<T extends object>({
   columns,
   data,
   pageSize = 5,
@@ -102,7 +102,8 @@ export function DataTable<T extends Record<string, any>>({
   const getItemId = useCallback(
     (row: T): string => {
       if (getRowId) return getRowId(row)
-      return String(row._id || row.id || '')
+      const record = row as Record<string, unknown>
+      return String(record._id || record.id || '')
     },
     [getRowId]
   )
@@ -172,12 +173,6 @@ export function DataTable<T extends Record<string, any>>({
   const safePageSize = Math.max(pageSize, 1)
   const totalPages = Math.max(Math.ceil(sortedData.length / safePageSize), 1)
   const safeCurrentPage = Math.min(currentPage, totalPages)
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages)
-    }
-  }, [currentPage, totalPages])
 
   const paginatedData = useMemo(() => {
     const start = (safeCurrentPage - 1) * safePageSize
@@ -409,7 +404,7 @@ export function DataTable<T extends Record<string, any>>({
               variant="secondary"
               size="sm"
               disabled={safeCurrentPage === totalPages}
-              onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+              onClick={() => setCurrentPage((prev) => Math.min(Math.min(prev, totalPages) + 1, totalPages))}
               className="p-2 min-h-0 cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />

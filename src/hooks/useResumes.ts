@@ -2,16 +2,54 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/services/api'
 import { API_ENDPOINTS } from '@/services/endpoints'
 
+export interface ResumePersonalInfo {
+  name?: string
+  email?: string
+  phone?: string
+  location?: string
+  links?: string[]
+}
+
+export interface ResumeWorkExperienceItem {
+  jobTitle: string
+  company: string
+  duration: string
+  achievements: string[]
+}
+
+export interface ResumeEducationItem {
+  degree: string
+  school: string
+  fieldOfStudy: string
+  duration: string
+}
+
+export interface ResumeProjectItem {
+  title: string
+  description: string
+  technologies: string[]
+}
+
+export interface ResumeStructuredData {
+  personalInfo?: ResumePersonalInfo
+  summary?: string
+  workExperience?: ResumeWorkExperienceItem[]
+  education?: ResumeEducationItem[]
+  projects?: ResumeProjectItem[]
+  schemaVersion?: string
+}
+
 export interface Resume {
   id: string
   _id?: string
   title: string
   fileUrl: string
+  fileType?: string
   isDefault: boolean
   skills: string[]
   technologies: string[]
   domains: string[]
-  structuredData?: any
+  structuredData?: ResumeStructuredData
   createdAt: string
   updatedAt: string
 }
@@ -99,7 +137,7 @@ export interface UpdateResumePayload {
   skills?: string[]
   technologies?: string[]
   domains?: string[]
-  structuredData?: any
+  structuredData?: ResumeStructuredData
 }
 
 export const useUpdateResumeMutation = () => {

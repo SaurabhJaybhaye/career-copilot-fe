@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { Input, PasswordInput } from '@/components/Input'
 import { Button } from '@/components/Button'
 import { useAppDispatch } from '@/hooks/store'
-import { setCredentials } from '@/features/auth/authSlice'
+import { setCredentials, type User } from '@/features/auth/authSlice'
+import { getErrorMessage } from '@/utils/error'
 import { api } from '@/services/api'
 import { API_ENDPOINTS } from '@/services/endpoints'
 
@@ -47,7 +48,7 @@ export const Login: React.FC = () => {
         success: boolean
         message: string
         data: {
-          user: any
+          user: User
           accessToken: string
           refreshToken: string
         }
@@ -62,8 +63,8 @@ export const Login: React.FC = () => {
       } else {
         throw new Error('Invalid response structure from authentication server')
       }
-    } catch (err: any) {
-      const message = err.message || 'Login failed. Please verify your credentials.'
+    } catch (err: unknown) {
+      const message = getErrorMessage(err, 'Login failed. Please verify your credentials.')
       toast.error(message)
     } finally {
       setIsLoading(false)
@@ -71,6 +72,7 @@ export const Login: React.FC = () => {
   }
 
   const handleBypass = () => {
+    if (!import.meta.env.DEV) return
     // Developer bypass simulating a successful session
     const mockUser = {
       id: 'mock_user_123',
@@ -156,14 +158,16 @@ export const Login: React.FC = () => {
         </div>
       </form>
 
-      <div className="mt-6 text-center border-t border-slate-100 dark:border-slate-700/60 pt-4">
-        <button
-          onClick={handleBypass}
-          className="text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 underline cursor-pointer"
-        >
-          Developer Bypass (Simulate Login)
-        </button>
-      </div>
+      {import.meta.env.DEV && (
+        <div className="mt-6 text-center border-t border-slate-100 dark:border-slate-700/60 pt-4">
+          <button
+            onClick={handleBypass}
+            className="text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 underline cursor-pointer"
+          >
+            Developer Bypass (Simulate Login)
+          </button>
+        </div>
+      )}
     </div>
   )
 }
