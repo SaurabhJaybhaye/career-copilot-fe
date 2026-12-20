@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { Button } from './Button'
 import { Select } from './Select'
@@ -114,13 +114,21 @@ export function DataTable<T extends Record<string, any>>({
     return result
   }, [filteredData, sortConfig])
 
-  // 4. Paginate data
+  // 4. Paginate data (clamp page index if items were deleted on the last page)
   const totalPages = Math.max(Math.ceil(sortedData.length / pageSize), 1)
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages)
+    }
+  }, [currentPage, totalPages])
+
   const paginatedData = useMemo(() => {
-    const start = (currentPage - 1) * pageSize
+    const start = (safeCurrentPage - 1) * pageSize
     const end = start + pageSize
     return sortedData.slice(start, end)
-  }, [sortedData, currentPage, pageSize])
+  }, [sortedData, safeCurrentPage, pageSize])
 
   // Row selection computations
   const currentPaginatedIds = useMemo(() => {
@@ -270,7 +278,7 @@ export function DataTable<T extends Record<string, any>>({
 
                 return (
                   <tr
-                    key={rowIndex}
+                    key={rowId || `row-${rowIndex}`}
                     className={`hover:bg-slate-50/50 dark:hover:bg-slate-700/30 transition-colors duration-150 ${
                       selectable && selectedIds.includes(rowId) ? 'bg-violet-50/40 dark:bg-violet-900/10' : ''
                     }`}
@@ -311,11 +319,11 @@ export function DataTable<T extends Record<string, any>>({
           <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             Showing{' '}
             <span className="font-semibold text-slate-800 dark:text-slate-200">
-              {Math.min((currentPage - 1) * pageSize + 1, sortedData.length)}
+              {Math.min((safeCurrentPage - 1) * pageSize + 1, sortedData.length)}
             </span>{' '}
             to{' '}
             <span className="font-semibold text-slate-800 dark:text-slate-200">
-              {Math.min(currentPage * pageSize, sortedData.length)}
+              {Math.min(safeCurrentPage * pageSize, sortedData.length)}
             </span>{' '}
             of <span className="font-semibold text-slate-800 dark:text-slate-200">{sortedData.length}</span> entries
           </div>
@@ -324,8 +332,8 @@ export function DataTable<T extends Record<string, any>>({
             <Button
               variant="secondary"
               size="sm"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+              disabled={safeCurrentPage === 1}
+              onClick={() => setCurrentPage((prev) => Math.max(Math.min(prev, totalPages) - 1, 1))}
               className="p-2 min-h-0 cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -333,10 +341,10 @@ export function DataTable<T extends Record<string, any>>({
             
             {Array.from({ length: totalPages }).map((_, idx) => {
               const pageNumber = idx + 1
-              const isActive = currentPage === pageNumber
+              const isActive = safeCurrentPage === pageNumber
               
               // Only render numbers close to active page for huge sheets
-              if (totalPages > 5 && Math.abs(currentPage - pageNumber) > 1 && pageNumber !== 1 && pageNumber !== totalPages) {
+              if (totalPages > 5 && Math.abs(safeCurrentPage - pageNumber) > 1 && pageNumber !== 1 && pageNumber !== totalPages) {
                 if (pageNumber === 2 || pageNumber === totalPages - 1) {
                   return <span key={idx} className="px-1.5 text-slate-400">...</span>
                 }
@@ -359,7 +367,7 @@ export function DataTable<T extends Record<string, any>>({
             <Button
               variant="secondary"
               size="sm"
-              disabled={currentPage === totalPages}
+              disabled={safeCurrentPage === totalPages}
               onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
               className="p-2 min-h-0 cursor-pointer"
             >

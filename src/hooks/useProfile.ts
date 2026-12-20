@@ -5,6 +5,17 @@ import { useAppDispatch } from './store'
 import { updateUserPreferences } from '@/features/auth/authSlice'
 import type { User } from '@/features/auth/authSlice'
 
+const applyThemeToDom = (theme?: 'light' | 'dark') => {
+  if (!theme) return
+  const root = window.document.documentElement
+  if (theme === 'dark') {
+    root.classList.add('dark')
+  } else {
+    root.classList.remove('dark')
+  }
+  localStorage.setItem('theme', theme)
+}
+
 export const useProfileQuery = () => {
   const dispatch = useAppDispatch()
 
@@ -24,6 +35,7 @@ export const useProfileQuery = () => {
       
       if (user && user.preferences) {
         dispatch(updateUserPreferences(user.preferences))
+        applyThemeToDom(user.preferences.theme)
       }
       return user
     },
@@ -34,6 +46,7 @@ interface UpdateProfilePayload {
   firstName?: string
   lastName?: string
   preferences?: {
+    theme?: 'light' | 'dark'
     notificationsEnabled?: boolean
   }
   autoApplyProfile?: {
@@ -71,6 +84,7 @@ export const useUpdateProfileMutation = () => {
       queryClient.setQueryData(['profile'], data)
       if (data && data.preferences) {
         dispatch(updateUserPreferences(data.preferences))
+        applyThemeToDom(data.preferences.theme)
       }
     },
   })

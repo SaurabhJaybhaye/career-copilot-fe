@@ -10,6 +10,17 @@ export interface TimelineEvent {
   updatedAt: string
 }
 
+export type SubmissionStatus = 'manual' | 'submitted' | 'form_opened' | 'requires_action' | 'failed'
+
+export interface ApplicationSubmissionResult {
+  jobId: string
+  url: string
+  status: 'submitted' | 'form_opened' | 'requires_action' | 'failed'
+  message: string
+  stepsCompleted: string[]
+  screenshotPath?: string
+}
+
 export interface Application {
   id?: string
   _id?: string
@@ -17,7 +28,9 @@ export interface Application {
   jobId: Job
   resumeId?: Resume | null
   status: 'saved' | 'applied' | 'interviewing' | 'offered' | 'rejected' | 'withdrawn'
-  appliedAt: string
+  submissionStatus?: SubmissionStatus | null
+  submissionScreenshotPath?: string | null
+  appliedAt?: string | null
   note?: string
   timeline?: TimelineEvent[]
   createdAt: string
@@ -121,26 +134,73 @@ export interface BulkApplyPayload {
   jobIds: string[]
   resumeId?: string | null
   note?: string | null
+  onProgress?: (status: BulkApplyBatchStatus) => void
 }
 
 export interface BulkApplyResponse {
   appliedCount: number
+  requiresActionCount?: number
+  failedCount?: number
   totalRequested: number
   applications: Application[]
+  submissionResults?: ApplicationSubmissionResult[]
 }
+
+export interface BulkApplyBatchStatus extends BulkApplyResponse {
+  batchId?: string
+  status?: 'pending' | 'processing' | 'completed' | 'failed'
+  processedCount?: number
+  currentJobId?: string
+  currentJobTitle?: string
+  error?: string
+}
+
+const BULK_APPLY_POLL_INTERVAL_MS = 2000
+const BULK_APPLY_MAX_POLL_ATTEMPTS = 300 // Up to 10 minutes total
 
 export const useBulkApplyMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (payload: BulkApplyPayload) => {
+    mutationFn: async ({ onProgress, ...body }: BulkApplyPayload): Promise<BulkApplyBatchStatus> => {
       const response = await api.post<{
         success: boolean
         message: string
-        data: BulkApplyResponse
-      }>(API_ENDPOINTS.APPLICATIONS.BULK_APPLY, payload)
+        data: BulkApplyBatchStatus
+      }>(API_ENDPOINTS.APPLICATIONS.BULK_APPLY, body, { timeout: 120000 })
 
-      return response.data
+      let batch = response.data
+      onProgress?.(batch)
+
+      const batchId = batch?.batchId
+      if (
+        batchId &&
+        (batch.status === 'pending' || batch.status === 'processing')
+      ) {
+        for (let attempt = 0; attempt < BULK_APPLY_MAX_POLL_ATTEMPTS; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, BULK_APPLY_POLL_INTERVAL_MS))
+
+          const statusResponse = await api.get<{
+            success: boolean
+            message: string
+            data: BulkApplyBatchStatus
+          }>(API_ENDPOINTS.APPLICATIONS.BULK_APPLY_STATUS(batchId), { timeout: 30000 })
+
+          batch = statusResponse.data
+          onProgress?.(batch)
+
+          if (batch.status === 'completed') {
+            return batch
+          }
+          if (batch.status === 'failed') {
+            throw new Error(batch.error || 'Bulk application job failed.')
+          }
+        }
+
+        throw new Error('Bulk application job timed out while waiting for completion. Check the Applications board shortly.')
+      }
+
+      return batch
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['applications'] })

@@ -23,6 +23,7 @@ import {
 } from '@/hooks/useJobs'
 import type { Job, MatchResult, ScrapedJobItem, FetchExternalJobsPayload } from '@/hooks/useJobs'
 import { useBulkApplyMutation } from '@/hooks/useApplications'
+import type { BulkApplyBatchStatus } from '@/hooks/useApplications'
 
 export const Jobs: React.FC = () => {
   const navigate = useNavigate()
@@ -36,6 +37,7 @@ export const Jobs: React.FC = () => {
   const extractKeywordsMutation = useExtractJobKeywordsMutation()
   const bulkApplyMutation = useBulkApplyMutation()
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null)
+  const [bulkApplyProgress, setBulkApplyProgress] = useState<BulkApplyBatchStatus | null>(null)
 
   // Tab State: 'scraper' | 'tracked'
   const [activeTab, setActiveTab] = useState<'scraper' | 'tracked'>('scraper')
@@ -259,6 +261,48 @@ export const Jobs: React.FC = () => {
     }
   }
 
+  const showApplyOutcomeToast = (result: BulkApplyBatchStatus, isSingle: boolean) => {
+    const appliedCount = result.appliedCount || 0
+    const actionCount = (result.requiresActionCount || 0) + (result.failedCount || 0)
+    const firstIssue = result.submissionResults?.find((r) => r.status !== 'submitted')?.message
+
+    let text: string
+    if (appliedCount > 0 && actionCount === 0) {
+      text = isSingle
+        ? 'Successfully applied with your default resume!'
+        : `Successfully applied to ${appliedCount} job(s) with default resume!`
+    } else if (appliedCount > 0 && actionCount > 0) {
+      text = `Applied to ${appliedCount} job(s); ${actionCount} saved for manual action.`
+    } else {
+      text = isSingle
+        ? `Manual action needed${firstIssue ? `: ${firstIssue}` : ''} (saved to Kanban)`
+        : `${actionCount || result.totalRequested} job(s) could not be auto-submitted and were saved for manual action.`
+    }
+
+    const renderContent = (t: { id: string }) => (
+      <div className="flex items-center gap-2">
+        <span>{text}</span>
+        <button
+          onClick={() => {
+            toast.dismiss(t.id)
+            navigate('/applications')
+          }}
+          className="px-2 py-0.5 text-xs font-extrabold bg-violet-600 text-white rounded-md hover:bg-violet-700 ml-1 transition flex-shrink-0"
+        >
+          View Kanban
+        </button>
+      </div>
+    )
+
+    if (appliedCount > 0 && actionCount === 0) {
+      toast.success(renderContent, { duration: 5000 })
+    } else if (appliedCount > 0) {
+      toast(renderContent, { icon: '⚠️', duration: 6000 })
+    } else {
+      toast.error(renderContent, { duration: 6000 })
+    }
+  }
+
   const handleBulkApply = async (jobIdsToApply: string[], clearSelection?: () => void) => {
     if (jobIdsToApply.length === 0) return
 
@@ -266,25 +310,10 @@ export const Jobs: React.FC = () => {
       const result = await bulkApplyMutation.mutateAsync({
         jobIds: jobIdsToApply,
         note: 'Applied via Bulk 1-Click Auto-Apply (Default Resume)',
+        onProgress: (status) => setBulkApplyProgress(status),
       })
 
-      toast.success(
-        (t) => (
-          <div className="flex items-center gap-2">
-            <span>Successfully applied to {result.appliedCount} job(s) with default resume!</span>
-            <button
-              onClick={() => {
-                toast.dismiss(t.id)
-                navigate('/applications')
-              }}
-              className="px-2 py-0.5 text-xs font-extrabold bg-violet-600 text-white rounded-md hover:bg-violet-700 ml-1 transition"
-            >
-              View Kanban
-            </button>
-          </div>
-        ),
-        { duration: 5000 }
-      )
+      showApplyOutcomeToast(result, false)
 
       if (clearSelection) {
         clearSelection()
@@ -293,34 +322,20 @@ export const Jobs: React.FC = () => {
       setSelectedScrapedJobIds([])
     } catch (err: any) {
       toast.error(err.message || 'Failed to submit bulk applications.')
+    } finally {
+      setBulkApplyProgress(null)
     }
   }
 
   const handleDirectApplySingle = async (jobId: string) => {
     setApplyingJobId(jobId)
     try {
-      await bulkApplyMutation.mutateAsync({
+      const result = await bulkApplyMutation.mutateAsync({
         jobIds: [jobId],
         note: 'Applied via 1-Click Auto-Apply (Default Resume)',
       })
 
-      toast.success(
-        (t) => (
-          <div className="flex items-center gap-2">
-            <span>Successfully applied with your default resume!</span>
-            <button
-              onClick={() => {
-                toast.dismiss(t.id)
-                navigate('/applications')
-              }}
-              className="px-2 py-0.5 text-xs font-extrabold bg-violet-600 text-white rounded-md hover:bg-violet-700 ml-1 transition"
-            >
-              View Kanban
-            </button>
-          </div>
-        ),
-        { duration: 5000 }
-      )
+      showApplyOutcomeToast(result, true)
     } catch (err: any) {
       toast.error(err.message || 'Failed to apply.')
     } finally {
@@ -675,7 +690,10 @@ export const Jobs: React.FC = () => {
                         onClick={() => handleBulkApply(selectedScrapedJobIds)}
                         className="!py-1.5 !px-3.5 text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white shadow-sm flex items-center gap-1.5"
                       >
-                        <Zap className="h-3.5 w-3.5 fill-white" /> Direct Apply Selected ({selectedScrapedJobIds.length})
+                        <Zap className="h-3.5 w-3.5 fill-white" />{' '}
+                        {bulkApplyMutation.isPending && bulkApplyProgress
+                          ? `Applying (${bulkApplyProgress.processedCount ?? 0}/${bulkApplyProgress.totalRequested})...`
+                          : `Direct Apply Selected (${selectedScrapedJobIds.length})`}
                       </Button>
                     )}
                   </div>
@@ -766,7 +784,10 @@ export const Jobs: React.FC = () => {
                     onClick={() => handleBulkApply(selectedIds, clearSelection)}
                     className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white shadow-sm"
                   >
-                    <Zap className="h-4 w-4 fill-white" /> Direct Apply ({selectedIds.length})
+                    <Zap className="h-4 w-4 fill-white" />{' '}
+                    {bulkApplyMutation.isPending && bulkApplyProgress
+                      ? `Applying (${bulkApplyProgress.processedCount ?? 0}/${bulkApplyProgress.totalRequested})...`
+                      : `Direct Apply (${selectedIds.length})`}
                   </Button>
                   <Button
                     variant="danger"
@@ -1254,7 +1275,10 @@ export const Jobs: React.FC = () => {
               }}
               className="!py-1.5 !px-3.5 text-xs font-extrabold bg-violet-600 hover:bg-violet-500 shadow-md flex items-center gap-1.5"
             >
-              <Zap className="h-3.5 w-3.5 fill-white" /> Direct Apply (Default Resume)
+              <Zap className="h-3.5 w-3.5 fill-white" />{' '}
+              {bulkApplyMutation.isPending && bulkApplyProgress
+                ? `Applying (${bulkApplyProgress.processedCount ?? 0}/${bulkApplyProgress.totalRequested})...`
+                : 'Direct Apply (Default Resume)'}
             </Button>
 
             <button

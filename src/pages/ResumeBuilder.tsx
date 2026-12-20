@@ -206,7 +206,15 @@ export const ResumeBuilder: React.FC = () => {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0])
+      const selectedFile = e.target.files[0]
+      const ext = selectedFile.name.split('.').pop()?.toLowerCase()
+      if (ext !== 'pdf' && ext !== 'docx') {
+        toast.error('Only PDF and DOCX files are supported. Legacy .doc files cannot be parsed.')
+        e.target.value = ''
+        setFile(null)
+        return
+      }
+      setFile(selectedFile)
     }
   }
 
@@ -994,7 +1002,7 @@ export const ResumeBuilder: React.FC = () => {
                 <input
                   id="resume-file-input"
                   type="file"
-                  accept=".pdf,.docx,.doc"
+                  accept=".pdf,.docx"
                   onChange={handleFileChange}
                   disabled={uploadResumeMutation.isPending}
                   className="hidden"

@@ -22,8 +22,13 @@ export const Settings: React.FC = () => {
   const [linkedinCookie, setLinkedinCookie] = useState('')
   const [phone, setPhone] = useState('')
   const [location, setLocation] = useState('')
+  const [linkedinUrl, setLinkedinUrl] = useState('')
+  const [githubUrl, setGithubUrl] = useState('')
+  const [portfolioUrl, setPortfolioUrl] = useState('')
   const [workAuthorization, setWorkAuthorization] = useState('US_CITIZEN')
   const [yearsOfExperience, setYearsOfExperience] = useState(3)
+  const [expectedSalary, setExpectedSalary] = useState('')
+  const [noticePeriod, setNoticePeriod] = useState('Immediate')
   const [browserHeadless, setBrowserHeadless] = useState(false)
 
   // Populate local states when backend query updates
@@ -34,13 +39,21 @@ export const Settings: React.FC = () => {
       setEmail(profile.email || '')
       if (profile.preferences) {
         setNotificationsEnabled(profile.preferences.notificationsEnabled !== false)
+        if (profile.preferences.theme === 'light' || profile.preferences.theme === 'dark') {
+          setTheme(profile.preferences.theme)
+        }
       }
       if (profile.autoApplyProfile) {
         setLinkedinCookie(profile.autoApplyProfile.linkedinCookie || '')
         setPhone(profile.autoApplyProfile.phone || '')
         setLocation(profile.autoApplyProfile.location || '')
+        setLinkedinUrl(profile.autoApplyProfile.linkedinUrl || '')
+        setGithubUrl(profile.autoApplyProfile.githubUrl || '')
+        setPortfolioUrl(profile.autoApplyProfile.portfolioUrl || '')
         setWorkAuthorization(profile.autoApplyProfile.workAuthorization || 'US_CITIZEN')
         setYearsOfExperience(profile.autoApplyProfile.yearsOfExperience ?? 3)
+        setExpectedSalary(profile.autoApplyProfile.expectedSalary || '')
+        setNoticePeriod(profile.autoApplyProfile.noticePeriod || 'Immediate')
         setBrowserHeadless(profile.autoApplyProfile.browserHeadless === true)
       }
     }
@@ -72,8 +85,13 @@ export const Settings: React.FC = () => {
           linkedinCookie: linkedinCookie.trim(),
           phone: phone.trim(),
           location: location.trim(),
+          linkedinUrl: linkedinUrl.trim(),
+          githubUrl: githubUrl.trim(),
+          portfolioUrl: portfolioUrl.trim(),
           workAuthorization,
-          yearsOfExperience: Number(yearsOfExperience),
+          yearsOfExperience: Math.min(60, Math.max(0, Number(yearsOfExperience) || 0)),
+          expectedSalary: expectedSalary.trim(),
+          noticePeriod: noticePeriod.trim(),
           browserHeadless,
         },
       })
@@ -83,17 +101,33 @@ export const Settings: React.FC = () => {
     }
   }
 
-  const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : 'light'
+  const applyTheme = (targetTheme: 'light' | 'dark') => {
     const root = window.document.documentElement
-    if (nextTheme === 'dark') {
+    if (targetTheme === 'dark') {
       root.classList.add('dark')
     } else {
       root.classList.remove('dark')
     }
-    localStorage.setItem('theme', nextTheme)
-    setTheme(nextTheme)
-    toast.success(`Switched to ${nextTheme === 'dark' ? 'Dark' : 'Light'} Mode`)
+    localStorage.setItem('theme', targetTheme)
+    setTheme(targetTheme)
+  }
+
+  const toggleTheme = async () => {
+    const previousTheme = theme
+    const nextTheme = theme === 'light' ? 'dark' : 'light'
+    applyTheme(nextTheme)
+
+    try {
+      await updateProfileMutation.mutateAsync({
+        preferences: {
+          theme: nextTheme,
+        },
+      })
+      toast.success(`Switched to ${nextTheme === 'dark' ? 'Dark' : 'Light'} Mode`)
+    } catch (err: any) {
+      applyTheme(previousTheme)
+      toast.error(err.message || 'Failed to save theme preference.')
+    }
   }
 
   const handleSaveNotifications = async () => {
@@ -228,9 +262,54 @@ export const Settings: React.FC = () => {
                 <Input
                   label="Total Years of Experience"
                   type="number"
+                  min={0}
+                  max={60}
                   value={String(yearsOfExperience)}
                   onChange={(e) => setYearsOfExperience(Number(e.target.value) || 0)}
                   placeholder="5"
+                />
+              </div>
+
+              {/* Expected Salary & Notice Period */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Expected Salary"
+                  value={expectedSalary}
+                  onChange={(e) => setExpectedSalary(e.target.value)}
+                  placeholder="e.g. $140,000 / yr"
+                  helperText="Used for compensation questions on application forms."
+                />
+                <Input
+                  label="Notice Period"
+                  value={noticePeriod}
+                  onChange={(e) => setNoticePeriod(e.target.value)}
+                  placeholder="Immediate, 2 Weeks, 30 Days"
+                  helperText="Availability to start a new role."
+                />
+              </div>
+
+              {/* Profile & Portfolio Links */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input
+                  label="LinkedIn Profile URL"
+                  type="url"
+                  value={linkedinUrl}
+                  onChange={(e) => setLinkedinUrl(e.target.value)}
+                  placeholder="https://linkedin.com/in/username"
+                />
+                <Input
+                  label="GitHub Profile URL"
+                  type="url"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  placeholder="https://github.com/username"
+                />
+                <Input
+                  label="Portfolio / Website URL"
+                  type="url"
+                  value={portfolioUrl}
+                  onChange={(e) => setPortfolioUrl(e.target.value)}
+                  placeholder="https://yourportfolio.com"
                 />
               </div>
 

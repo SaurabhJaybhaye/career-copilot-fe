@@ -12,8 +12,11 @@ import {
   FileText, 
   MessageSquare,
   TrendingUp,
-  Bookmark
+  Bookmark,
+  Image as ImageIcon
 } from 'lucide-react'
+import axiosInstance from '@/services/axios'
+import { API_ENDPOINTS } from '@/services/endpoints'
 import { Button } from '@/components/Button'
 import { Input, TextArea } from '@/components/Input'
 import { Select } from '@/components/Select'
@@ -109,6 +112,7 @@ export const Applications: React.FC = () => {
   // Inspector Drawer notes update
   const [newNote, setNewNote] = useState('')
   const [isAddingNote, setIsAddingNote] = useState(false)
+  const [isLoadingScreenshot, setIsLoadingScreenshot] = useState(false)
 
   // Drag and drop states
   const [draggedAppId, setDraggedAppId] = useState<string | null>(null)
@@ -244,6 +248,22 @@ export const Applications: React.FC = () => {
       setSelectedAppId(null)
     } catch (err: any) {
       toast.error(err.message || 'Failed to remove application.')
+    }
+  }
+
+  const handleViewScreenshot = async (applicationId: string) => {
+    setIsLoadingScreenshot(true)
+    try {
+      const response = await axiosInstance.get(API_ENDPOINTS.APPLICATIONS.SCREENSHOT(applicationId), {
+        responseType: 'blob',
+      })
+      const blobUrl = URL.createObjectURL(response.data)
+      window.open(blobUrl, '_blank', 'noopener,noreferrer')
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to load submission screenshot.')
+    } finally {
+      setIsLoadingScreenshot(false)
     }
   }
 
@@ -492,9 +512,16 @@ export const Applications: React.FC = () => {
                               className="bg-white dark:bg-slate-800/80 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/60 shadow-sm cursor-grab active:cursor-grabbing hover:shadow-md hover:border-slate-300 dark:hover:border-slate-600 transition duration-150 text-left flex flex-col justify-between space-y-3.5"
                             >
                               <div>
-                                <span className="text-[10px] font-extrabold text-violet-600 bg-violet-50 dark:bg-violet-950/20 px-2 py-0.5 rounded-lg border border-violet-100 dark:border-violet-900/30">
-                                  {job?.company || 'Unknown Company'}
-                                </span>
+                                <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                  <span className="text-[10px] font-extrabold text-violet-600 bg-violet-50 dark:bg-violet-950/20 px-2 py-0.5 rounded-lg border border-violet-100 dark:border-violet-900/30">
+                                    {job?.company || 'Unknown Company'}
+                                  </span>
+                                  {(app.submissionStatus === 'requires_action' || app.submissionStatus === 'form_opened' || app.submissionStatus === 'failed') && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50">
+                                      {app.submissionStatus === 'failed' ? 'Auto-Apply Failed' : 'Needs Action'}
+                                    </span>
+                                  )}
+                                </div>
                                 <h4 className="text-xs font-bold text-slate-900 dark:text-white mt-2 line-clamp-2 leading-tight">
                                   {job?.title || 'Unknown Title'}
                                 </h4>
@@ -671,6 +698,33 @@ export const Applications: React.FC = () => {
             ) : (
               <div className="text-xs text-slate-400 italic p-3 bg-slate-50 dark:bg-slate-900/20 rounded-xl text-center">
                 No customized resume linked to this application.
+              </div>
+            )}
+
+            {/* Auto-Apply Submission Screenshot */}
+            {activeApp.submissionScreenshotPath && (
+              <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <ImageIcon className="h-5 w-5 text-violet-650" />
+                  <div className="text-left">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                      Auto-Apply Screenshot
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-0.5 leading-none">
+                      Captured final submission state
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={isLoadingScreenshot}
+                  onClick={() => handleViewScreenshot(activeApp._id || activeApp.id || '')}
+                  className="!py-1 !px-2.5 text-xs"
+                >
+                  View Screenshot
+                </Button>
               </div>
             )}
 

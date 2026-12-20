@@ -30,7 +30,16 @@ const queryClient = new QueryClient({
 const AppBootstrap: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   React.useEffect(() => {
     const root = window.document.documentElement
-    const activeTheme = localStorage.getItem('theme') || 'light'
+    let savedTheme = localStorage.getItem('theme')
+    if (!savedTheme) {
+      try {
+        const cachedUser = localStorage.getItem('user')
+        if (cachedUser) {
+          savedTheme = JSON.parse(cachedUser)?.preferences?.theme
+        }
+      } catch {}
+    }
+    const activeTheme = savedTheme === 'dark' ? 'dark' : 'light'
     if (activeTheme === 'dark') {
       root.classList.add('dark')
     } else {

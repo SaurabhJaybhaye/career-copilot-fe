@@ -33,7 +33,9 @@ export const API_ENDPOINTS = {
     LIST: '/applications',
     CREATE: '/applications',
     BULK_APPLY: '/applications/bulk-apply',
+    BULK_APPLY_STATUS: (batchId: string) => `/applications/bulk-apply/status/${batchId}`,
     UPDATE_STATUS: (id: string) => `/applications/${id}/status`,
+    SCREENSHOT: (id: string) => `/applications/${id}/screenshot`,
     DELETE: (id: string) => `/applications/${id}`,
   },
   REFERRALS: {
