@@ -108,9 +108,50 @@ export const useUpdateApplicationStatusMutation = () => {
 
       return response.data?.application
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['applications'] })
+    onMutate: async ({ id, status, note }) => {
+      await queryClient.cancelQueries({ queryKey: ['applications'] })
+
+      const previousApplications = queryClient.getQueryData<Application[]>(['applications'])
+      const nowIso = new Date().toISOString()
+
+      queryClient.setQueryData<Application[]>(['applications'], (old = []) =>
+        old.map((app) => {
+          const appId = app._id || app.id
+          if (appId !== id) return app
+
+          const optimisticEvent: TimelineEvent = {
+            status,
+            note: note || '',
+            updatedAt: nowIso,
+          }
+
+          return {
+            ...app,
+            status,
+            updatedAt: nowIso,
+            timeline: [...(app.timeline || []), optimisticEvent],
+          }
+        })
+      )
+
+      return { previousApplications }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousApplications !== undefined) {
+        queryClient.setQueryData(['applications'], context.previousApplications)
+      }
+    },
+    onSuccess: (updatedApp, { id }) => {
+      if (updatedApp) {
+        queryClient.setQueryData<Application[]>(['applications'], (old = []) =>
+          old.map((app) => ((app._id || app.id) === id ? updatedApp : app))
+        )
+      }
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics'] })
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['applications'] })
     },
   })
 }
