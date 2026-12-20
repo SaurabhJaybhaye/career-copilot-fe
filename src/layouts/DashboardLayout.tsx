@@ -18,6 +18,7 @@ import {
 
 import { useAppDispatch } from '@/hooks/store'
 import { clearCredentials } from '@/features/auth/authSlice'
+import { useQueryClient } from '@tanstack/react-query'
 
 export const DashboardLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -25,8 +26,10 @@ export const DashboardLayout: React.FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const queryClient = useQueryClient()
   
   const handleLogout = () => {
+    queryClient.clear()
     dispatch(clearCredentials())
     navigate('/login')
   }

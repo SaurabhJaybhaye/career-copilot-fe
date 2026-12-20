@@ -30,6 +30,7 @@ export const useResumesQuery = () => {
 
       return response.data?.resumes || []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -49,6 +50,7 @@ export const useResumeDetailsQuery = (id: string | null) => {
       return response.data?.resume || null
     },
     enabled: !!id,
+    staleTime: 60_000,
   })
 }
 

@@ -31,6 +31,7 @@ export const useReferralsQuery = () => {
 
       return response.data?.referrals || []
     },
+    staleTime: 60_000,
   })
 }
 

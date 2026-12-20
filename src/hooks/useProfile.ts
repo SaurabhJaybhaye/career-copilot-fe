@@ -39,6 +39,7 @@ export const useProfileQuery = () => {
       }
       return user
     },
+    staleTime: 60_000,
   })
 }
 

@@ -56,6 +56,7 @@ export const useResumeAnalyticsQuery = () => {
       // Map safely using backend's resumes field first, then fallback to resumeStats
       return (response as any).data?.resumes || (response as any).data?.resumeStats || []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -76,6 +77,7 @@ export const useApplicationAnalyticsQuery = () => {
       const trends = (response as any).data?.timeline || (response as any).data?.monthlyTrends || (response as any).data || []
       return Array.isArray(trends) ? trends : []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -96,6 +98,7 @@ export const useSourceAnalyticsQuery = () => {
       const counts = (response as any).data?.sources || (response as any).data?.sourceCounts || (response as any).data || []
       return Array.isArray(counts) ? counts : []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -114,5 +117,6 @@ export const useConversionAnalyticsQuery = () => {
       // Map safely using backend's conversions wrapper first, then fallback
       return (response as any).data?.conversions || response.data
     },
+    staleTime: 60_000,
   })
 }

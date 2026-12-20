@@ -39,6 +39,7 @@ export const useCoverLettersQuery = () => {
 
       return response.data?.coverLetters || []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -61,6 +62,7 @@ export const useCoverLetterDetailsQuery = (id: string | null) => {
       return response.data?.coverLetter || null
     },
     enabled: !!id,
+    staleTime: 60_000,
   })
 }
 

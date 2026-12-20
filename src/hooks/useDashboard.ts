@@ -61,6 +61,7 @@ export const useDashboardSummaryQuery = () => {
 
       return response.data?.summary
     },
+    staleTime: 60_000,
   })
 }
 
@@ -78,6 +79,7 @@ export const useRecentActivityQuery = () => {
 
       return response.data?.activities || []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -95,6 +97,7 @@ export const useUpcomingActionsQuery = () => {
 
       return response.data?.upcoming || { followups: [], unreadNotificationsCount: 0 }
     },
+    staleTime: 60_000,
   })
 }
 

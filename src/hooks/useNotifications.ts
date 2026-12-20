@@ -29,6 +29,7 @@ export const useNotificationsQuery = () => {
       return response.data?.notifications || []
     },
     // Poll every 30 seconds for new alerts/reminders
+    staleTime: 30_000,
     refetchInterval: 30000,
   })
 }

@@ -53,6 +53,7 @@ export const useApplicationsQuery = () => {
 
       return response.data?.applications || []
     },
+    staleTime: 60_000,
   })
 }
 

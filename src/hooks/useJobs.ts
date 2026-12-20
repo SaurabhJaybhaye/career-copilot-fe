@@ -48,6 +48,7 @@ export const useJobsQuery = () => {
 
       return response.data?.jobs || []
     },
+    staleTime: 60_000,
   })
 }
 
@@ -67,6 +68,7 @@ export const useJobDetailsQuery = (id: string | null) => {
       return response.data?.job || null
     },
     enabled: !!id,
+    staleTime: 60_000,
   })
 }
 
