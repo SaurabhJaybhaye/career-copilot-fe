@@ -8,20 +8,24 @@ import type { FetchExternalJobsPayload } from '@/hooks/useJobs'
 export interface ExternalJobSearchFilterProps {
   onSearch: (payload: FetchExternalJobsPayload) => void
   isLoading?: boolean
+  initialValues?: Partial<FetchExternalJobsPayload>
 }
 
 export const ExternalJobSearchFilter: React.FC<ExternalJobSearchFilterProps> = ({
   onSearch,
   isLoading = false,
+  initialValues,
 }) => {
-  const [title, setTitle] = useState('')
-  const [portal, setPortal] = useState<'linkedin' | 'indeed'>('linkedin')
-  const [location, setLocation] = useState('')
-  const [postedOn, setPostedOn] = useState<'24h' | 'past_week' | 'past_month' | ''>('')
+  const [title, setTitle] = useState(initialValues?.title ?? '')
+  const [portal, setPortal] = useState<'linkedin' | 'indeed'>(initialValues?.portal ?? 'linkedin')
+  const [location, setLocation] = useState(initialValues?.location ?? '')
+  const [postedOn, setPostedOn] = useState<'24h' | 'past_week' | 'past_month' | ''>(
+    initialValues?.postedOn ?? ''
+  )
   const [experienceLevel, setExperienceLevel] = useState<
     'internship' | 'entry_level' | 'associate' | 'mid_senior' | 'director' | 'executive' | ''
-  >('')
-  const [limit, setLimit] = useState<number>(10)
+  >(initialValues?.experienceLevel ?? '')
+  const [limit, setLimit] = useState<number>(initialValues?.limit ?? 10)
   const [titleError, setTitleError] = useState('')
 
   const handleSubmit = (e: React.FormEvent) => {

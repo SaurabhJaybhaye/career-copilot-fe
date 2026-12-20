@@ -702,7 +702,7 @@ export const Applications: React.FC = () => {
             )}
 
             {/* Auto-Apply Submission Screenshot */}
-            {activeApp.submissionScreenshotPath && (
+            {(activeApp.submissionScreenshotUrl || activeApp.submissionScreenshotPath) && (
               <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                   <ImageIcon className="h-5 w-5 text-violet-650" />

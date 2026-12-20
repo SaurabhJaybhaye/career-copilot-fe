@@ -44,7 +44,6 @@ export const Settings: React.FC = () => {
         }
       }
       if (profile.autoApplyProfile) {
-        setLinkedinCookie(profile.autoApplyProfile.linkedinCookie || '')
         setPhone(profile.autoApplyProfile.phone || '')
         setLocation(profile.autoApplyProfile.location || '')
         setLinkedinUrl(profile.autoApplyProfile.linkedinUrl || '')
@@ -77,12 +76,14 @@ export const Settings: React.FC = () => {
     }
   }
 
+  const hasLinkedinCookie = Boolean(profile?.autoApplyProfile?.hasLinkedinCookie)
+
   const handleSaveAutoApplySettings = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
       await updateProfileMutation.mutateAsync({
         autoApplyProfile: {
-          linkedinCookie: linkedinCookie.trim(),
+          ...(linkedinCookie.trim() ? { linkedinCookie: linkedinCookie.trim() } : {}),
           phone: phone.trim(),
           location: location.trim(),
           linkedinUrl: linkedinUrl.trim(),
@@ -95,9 +96,24 @@ export const Settings: React.FC = () => {
           browserHeadless,
         },
       })
+      setLinkedinCookie('')
       toast.success('Auto-Apply credentials and browser settings saved!')
     } catch (err: any) {
       toast.error(err.message || 'Failed to save auto-apply settings.')
+    }
+  }
+
+  const handleClearLinkedinCookie = async () => {
+    try {
+      await updateProfileMutation.mutateAsync({
+        autoApplyProfile: {
+          linkedinCookie: '',
+        },
+      })
+      setLinkedinCookie('')
+      toast.success('Saved LinkedIn cookie cleared.')
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to clear LinkedIn cookie.')
     }
   }
 
@@ -216,14 +232,32 @@ export const Settings: React.FC = () => {
 
             <form onSubmit={handleSaveAutoApplySettings} className="space-y-5 text-left">
               {/* LinkedIn li_at Session Cookie */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Cookie Status:{' '}
+                    <span className={hasLinkedinCookie ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'}>
+                      {hasLinkedinCookie ? 'Configured (encrypted on server)' : 'Not configured'}
+                    </span>
+                  </span>
+                  {hasLinkedinCookie && (
+                    <button
+                      type="button"
+                      onClick={handleClearLinkedinCookie}
+                      disabled={updateProfileMutation.isPending}
+                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 underline cursor-pointer disabled:opacity-50"
+                    >
+                      Clear saved cookie
+                    </button>
+                  )}
+                </div>
                 <Input
                   label="LinkedIn Session Cookie (li_at)"
                   type="password"
                   value={linkedinCookie}
                   onChange={(e) => setLinkedinCookie(e.target.value)}
-                  placeholder="AQEDATk4... (paste your li_at cookie)"
-                  helperText="Required to submit LinkedIn Easy Apply jobs through your own profile. Stored securely and bypasses 2FA/CAPTCHAs."
+                  placeholder={hasLinkedinCookie ? 'Leave blank to keep existing cookie, or paste new cookie' : 'AQEDATk4... (paste your li_at cookie)'}
+                  helperText="Encrypted at rest with AES-256-GCM on the server and never returned in API responses or cached in localStorage."
                 />
               </div>
 

@@ -10,7 +10,7 @@ export interface Job {
   title: string
   company: string
   location?: string
-  description: string
+  description?: string
   url?: string
   salary?: string
   status: 'active' | 'archived' | 'draft'
@@ -74,7 +74,7 @@ interface CreateJobPayload {
   title: string
   company: string
   location?: string
-  description: string
+  description?: string
   url?: string
   salary?: string
   status?: 'active' | 'archived' | 'draft'
@@ -237,6 +237,75 @@ export interface FetchExternalJobsResponse {
   }
 }
 
+export const SCRAPED_JOBS_QUERY_KEY = ['scraped-jobs'] as const
+export const SCRAPED_JOBS_STORAGE_KEY = 'career_copilot_scraped_jobs'
+
+export interface ScrapedJobsCacheState {
+  jobs: ScrapedJobItem[]
+  hasSearched: boolean
+  lastQuery?: FetchExternalJobsPayload
+}
+
+const EMPTY_SCRAPED_STATE: ScrapedJobsCacheState = {
+  jobs: [],
+  hasSearched: false,
+}
+
+export function readScrapedJobsCache(): ScrapedJobsCacheState {
+  if (typeof window === 'undefined') {
+    return EMPTY_SCRAPED_STATE
+  }
+  try {
+    const raw = window.sessionStorage.getItem(SCRAPED_JOBS_STORAGE_KEY)
+    if (!raw) return EMPTY_SCRAPED_STATE
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.jobs)) {
+      return EMPTY_SCRAPED_STATE
+    }
+    return {
+      jobs: parsed.jobs,
+      hasSearched: Boolean(parsed.hasSearched),
+      lastQuery: parsed.lastQuery,
+    }
+  } catch {
+    return EMPTY_SCRAPED_STATE
+  }
+}
+
+export function writeScrapedJobsCache(state: ScrapedJobsCacheState): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(SCRAPED_JOBS_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+export const useScrapedJobsQuery = () => {
+  return useQuery<ScrapedJobsCacheState>({
+    queryKey: SCRAPED_JOBS_QUERY_KEY,
+    queryFn: () => readScrapedJobsCache(),
+    initialData: () => readScrapedJobsCache(),
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+}
+
+export const useClearScrapedJobs = () => {
+  const queryClient = useQueryClient()
+
+  return () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem(SCRAPED_JOBS_STORAGE_KEY)
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    queryClient.setQueryData<ScrapedJobsCacheState>(SCRAPED_JOBS_QUERY_KEY, EMPTY_SCRAPED_STATE)
+  }
+}
+
 export const useFetchExternalJobsMutation = () => {
   const queryClient = useQueryClient()
 
@@ -249,7 +318,14 @@ export const useFetchExternalJobsMutation = () => {
       )
       return response.data?.jobs || []
     },
-    onSuccess: () => {
+    onSuccess: (jobs, variables) => {
+      const nextState: ScrapedJobsCacheState = {
+        jobs,
+        hasSearched: true,
+        lastQuery: variables,
+      }
+      writeScrapedJobsCache(nextState)
+      queryClient.setQueryData<ScrapedJobsCacheState>(SCRAPED_JOBS_QUERY_KEY, nextState)
       queryClient.invalidateQueries({ queryKey: ['jobs'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },

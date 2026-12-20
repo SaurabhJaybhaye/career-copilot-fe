@@ -13,6 +13,9 @@ import { ExternalJobCard } from '@/components/ExternalJobCard'
 import { getJobPlatform } from '@/utils/platform'
 import { 
   useJobsQuery, 
+  useScrapedJobsQuery,
+  useClearScrapedJobs,
+  useJobDetailsQuery,
   useCreateJobMutation, 
   useUpdateJobMutation,
   useDeleteJobMutation,
@@ -21,7 +24,7 @@ import {
   useFetchExternalJobsMutation,
   useExtractJobKeywordsMutation,
 } from '@/hooks/useJobs'
-import type { Job, MatchResult, ScrapedJobItem, FetchExternalJobsPayload } from '@/hooks/useJobs'
+import type { Job, MatchResult, FetchExternalJobsPayload } from '@/hooks/useJobs'
 import { useBulkApplyMutation } from '@/hooks/useApplications'
 import type { BulkApplyBatchStatus } from '@/hooks/useApplications'
 
@@ -42,9 +45,11 @@ export const Jobs: React.FC = () => {
   // Tab State: 'scraper' | 'tracked'
   const [activeTab, setActiveTab] = useState<'scraper' | 'tracked'>('scraper')
 
-  // External Scraper state
-  const [scrapedJobs, setScrapedJobs] = useState<ScrapedJobItem[]>([])
-  const [hasSearchedExternal, setHasSearchedExternal] = useState(false)
+  // External Scraper state (persisted across route changes in React Query + sessionStorage)
+  const { data: scrapedCache } = useScrapedJobsQuery()
+  const clearScrapedJobs = useClearScrapedJobs()
+  const scrapedJobs = scrapedCache.jobs
+  const hasSearchedExternal = scrapedCache.hasSearched
   const [selectedScrapedJobIds, setSelectedScrapedJobIds] = useState<string[]>([])
 
   // Bulk selection state
@@ -71,9 +76,24 @@ export const Jobs: React.FC = () => {
   const [isMatchingLoading, setIsMatchingLoading] = useState(false)
   const [inspectorTab, setInspectorTab] = useState<'jd' | 'diagnostics'>('jd')
 
-  // Find active job details from either tracked jobs or scraped jobs list
-  const activeJob = jobs.find(j => (j._id || j.id) === selectedJobId) || 
+  const { data: selectedJobDetails, isLoading: isSelectedJobLoading } = useJobDetailsQuery(selectedJobId)
+  const { data: editingJobDetails, isLoading: isEditingJobLoading } = useJobDetailsQuery(
+    isEditOpen ? editingJobId : null
+  )
+
+  // Find active job summary from either tracked jobs or scraped jobs list, merging full details when loaded
+  const summaryJob = jobs.find(j => (j._id || j.id) === selectedJobId) || 
     (scrapedJobs.find(j => j._id === selectedJobId) as unknown as Job | undefined)
+  const activeJob =
+    summaryJob && selectedJobDetails && (selectedJobDetails._id || selectedJobDetails.id) === selectedJobId
+      ? { ...summaryJob, ...selectedJobDetails }
+      : (selectedJobDetails || summaryJob)
+
+  useEffect(() => {
+    if (isEditOpen && editingJobDetails?.description !== undefined) {
+      setDescription(editingJobDetails.description || '')
+    }
+  }, [isEditOpen, editingJobDetails])
 
   // Automatically fetch matching resumes when selectedJobId changes
   useEffect(() => {
@@ -100,8 +120,7 @@ export const Jobs: React.FC = () => {
   const handleFetchExternalJobs = async (payload: FetchExternalJobsPayload) => {
     try {
       const results = await fetchExternalJobsMutation.mutateAsync(payload)
-      setScrapedJobs(results)
-      setHasSearchedExternal(true)
+      setSelectedScrapedJobIds([])
       if (results.length > 0) {
         toast.success(`Scraped ${results.length} external job postings!`)
       } else {
@@ -199,7 +218,7 @@ export const Jobs: React.FC = () => {
       setUrl(jobToEdit.url || '')
       setSource(jobToEdit.source || 'manual')
       setStatus(jobToEdit.status)
-      setDescription(jobToEdit.description)
+      setDescription(jobToEdit.description || '')
       setIsEditOpen(true)
     }
   }
@@ -333,6 +352,7 @@ export const Jobs: React.FC = () => {
       const result = await bulkApplyMutation.mutateAsync({
         jobIds: [jobId],
         note: 'Applied via 1-Click Auto-Apply (Default Resume)',
+        onProgress: (status) => setBulkApplyProgress(status),
       })
 
       showApplyOutcomeToast(result, true)
@@ -340,6 +360,7 @@ export const Jobs: React.FC = () => {
       toast.error(err.message || 'Failed to apply.')
     } finally {
       setApplyingJobId(null)
+      setBulkApplyProgress(null)
     }
   }
 
@@ -625,12 +646,65 @@ export const Jobs: React.FC = () => {
         </button>
       </div>
 
+      {/* Live Background Auto-Apply Progress Stepper */}
+      {bulkApplyMutation.isPending && bulkApplyProgress && (
+        <div className="p-4 rounded-2xl bg-violet-50/80 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/50 shadow-sm space-y-2.5 text-left">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="animate-spin h-4 w-4 rounded-full border-2 border-violet-200 border-t-violet-650 shrink-0" />
+              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                Auto-Apply in Progress ({bulkApplyProgress.processedCount ?? 0}/{bulkApplyProgress.totalRequested})
+              </span>
+              {bulkApplyProgress.currentJobTitle && (
+                <span className="text-xs font-semibold text-violet-700 dark:text-violet-300 truncate max-w-xs">
+                  • {bulkApplyProgress.currentJobTitle}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <span className="text-emerald-600 dark:text-emerald-400">
+                Applied: {bulkApplyProgress.appliedCount ?? 0}
+              </span>
+              <span className="text-amber-600 dark:text-amber-400">
+                Needs Action: {bulkApplyProgress.requiresActionCount ?? 0}
+              </span>
+              <span className="text-rose-600 dark:text-rose-400">
+                Failed: {bulkApplyProgress.failedCount ?? 0}
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full h-1.5 bg-violet-100 dark:bg-violet-900/50 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-violet-600 transition-all duration-300"
+              style={{
+                width: `${
+                  bulkApplyProgress.totalRequested > 0
+                    ? Math.round(
+                        ((bulkApplyProgress.processedCount ?? 0) / bulkApplyProgress.totalRequested) * 100
+                      )
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+
+          {bulkApplyProgress.currentStep && (
+            <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-violet-600 shrink-0" />
+              <span>{bulkApplyProgress.currentStep}</span>
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Tab 1: Live Portal Job Scraper */}
       {activeTab === 'scraper' && (
         <div className="space-y-6">
           <ExternalJobSearchFilter
             onSearch={handleFetchExternalJobs}
             isLoading={fetchExternalJobsMutation.isPending}
+            initialValues={scrapedCache.lastQuery}
           />
 
           {/* Skeleton Loader during Scraping */}
@@ -673,6 +747,17 @@ export const Jobs: React.FC = () => {
 
                 {scrapedJobs.length > 0 && (
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        clearScrapedJobs()
+                        setSelectedScrapedJobIds([])
+                      }}
+                      className="!py-1.5 !px-3 text-xs font-semibold"
+                    >
+                      Clear Results
+                    </Button>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -882,9 +967,14 @@ export const Jobs: React.FC = () => {
 
           <TextArea
             label="Job Description Details"
-            placeholder="Paste the full job requirements, skills, and responsibility details here..."
+            placeholder={
+              isEditingJobLoading && !description
+                ? 'Loading full job description...'
+                : 'Paste the full job requirements, skills, and responsibility details here...'
+            }
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            disabled={isEditingJobLoading && !description}
             rows={6}
             required
           />
@@ -968,9 +1058,14 @@ export const Jobs: React.FC = () => {
 
           <TextArea
             label="Job Description Details"
-            placeholder="Paste the full job requirements, skills, and responsibility details here..."
+            placeholder={
+              isEditingJobLoading && !description
+                ? 'Loading full job description...'
+                : 'Paste the full job requirements, skills, and responsibility details here...'
+            }
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            disabled={isEditingJobLoading && !description}
             rows={6}
             required
           />
@@ -1078,7 +1173,8 @@ export const Jobs: React.FC = () => {
                     Full Job Description
                   </h5>
                   <div className="max-h-96 overflow-y-auto p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-wrap font-sans">
-                    {activeJob.description || 'No description text provided.'}
+                    {activeJob.description ||
+                      (isSelectedJobLoading ? 'Loading full job description...' : 'No description text provided.')}
                   </div>
                 </div>
 

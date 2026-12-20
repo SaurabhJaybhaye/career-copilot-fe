@@ -6,6 +6,7 @@ import type { Resume } from './useResumes'
 
 export interface TimelineEvent {
   status: 'saved' | 'applied' | 'interviewing' | 'offered' | 'rejected' | 'withdrawn'
+  submissionStatus?: SubmissionStatus | null
   note?: string
   updatedAt: string
 }
@@ -30,6 +31,7 @@ export interface Application {
   status: 'saved' | 'applied' | 'interviewing' | 'offered' | 'rejected' | 'withdrawn'
   submissionStatus?: SubmissionStatus | null
   submissionScreenshotPath?: string | null
+  submissionScreenshotUrl?: string | null
   appliedAt?: string | null
   note?: string
   timeline?: TimelineEvent[]
@@ -152,6 +154,8 @@ export interface BulkApplyBatchStatus extends BulkApplyResponse {
   processedCount?: number
   currentJobId?: string
   currentJobTitle?: string
+  currentStep?: string
+  currentSteps?: string[]
   error?: string
 }
 

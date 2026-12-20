@@ -7,7 +7,7 @@ interface UserPreferences {
 }
 
 export interface AutoApplyProfile {
-  linkedinCookie?: string
+  hasLinkedinCookie?: boolean
   phone?: string
   location?: string
   linkedinUrl?: string
@@ -18,6 +18,21 @@ export interface AutoApplyProfile {
   expectedSalary?: string
   noticePeriod?: string
   browserHeadless?: boolean
+}
+
+function sanitizeUserForStorage(user: User): User {
+  if (!user.autoApplyProfile) return user
+  const { linkedinCookie: _removed, ...restProfile } = user.autoApplyProfile as AutoApplyProfile & {
+    linkedinCookie?: string
+  }
+  return {
+    ...user,
+    autoApplyProfile: {
+      ...restProfile,
+      hasLinkedinCookie:
+        restProfile.hasLinkedinCookie ?? Boolean(_removed && String(_removed).trim().length > 0),
+    },
+  }
 }
 
 export interface User {
@@ -45,7 +60,7 @@ const getInitialState = (): AuthState => {
   try {
     const cachedUser = localStorage.getItem('user')
     if (cachedUser) {
-      user = JSON.parse(cachedUser)
+      user = sanitizeUserForStorage(JSON.parse(cachedUser))
     }
   } catch (e) {
     console.error('Error parsing cached user', e)
@@ -68,11 +83,12 @@ const authSlice = createSlice({
       action: PayloadAction<{ user: User; accessToken: string; refreshToken?: string }>
     ) => {
       const { user, accessToken, refreshToken } = action.payload
-      state.user = user
+      const safeUser = sanitizeUserForStorage(user)
+      state.user = safeUser
       state.token = accessToken
       state.isAuthenticated = true
       localStorage.setItem('token', accessToken)
-      localStorage.setItem('user', JSON.stringify(user))
+      localStorage.setItem('user', JSON.stringify(safeUser))
       if (refreshToken) {
         localStorage.setItem('refreshToken', refreshToken)
       }
@@ -84,6 +100,13 @@ const authSlice = createSlice({
       localStorage.removeItem('token')
       localStorage.removeItem('refreshToken')
       localStorage.removeItem('user')
+      try {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem('career_copilot_scraped_jobs')
+        }
+      } catch {
+        // Ignore storage errors
+      }
     },
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload
