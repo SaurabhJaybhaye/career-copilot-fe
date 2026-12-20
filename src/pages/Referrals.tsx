@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useMemo } from 'react'
 import { toast } from 'react-hot-toast'
 import { 
   Users, 
@@ -179,8 +179,9 @@ export const Referrals: React.FC = () => {
     setTimeout(() => setCopiedText(false), 2000)
   }
 
-  // DataTable columns configuration
-  const columns = [
+  // DataTable columns configuration (memoized across unrelated modal/form renders)
+  const columns = useMemo(
+    () => [
     {
       header: 'Referrer Name & Info',
       accessor: (row: Referral) => (
@@ -283,7 +284,9 @@ export const Referrals: React.FC = () => {
         </div>
       )
     }
-  ]
+  ],
+    [deleteReferralMutation.isPending]
+  )
 
   // Modals Header Action elements
   const addReferralFooter = (

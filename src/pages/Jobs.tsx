@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-hot-toast'
 import { Briefcase, Plus, Trash2, Eye, AlertCircle, FileText, Check, ExternalLink, Edit, Sparkles, Globe, Search, Layers, Calendar, Clock, Zap } from 'lucide-react'
@@ -27,6 +27,8 @@ import {
 import type { Job, MatchResult, FetchExternalJobsPayload } from '@/hooks/useJobs'
 import { useBulkApplyMutation } from '@/hooks/useApplications'
 import type { BulkApplyBatchStatus } from '@/hooks/useApplications'
+
+const JOB_SEARCH_KEYS: (keyof Job)[] = ['title', 'company', 'location', 'source', 'url', 'postedAt', 'createdAt']
 
 export const Jobs: React.FC = () => {
   const navigate = useNavigate()
@@ -378,8 +380,11 @@ export const Jobs: React.FC = () => {
     }
   }
 
-  // DataTable columns for tracked jobs
-  const columns = [
+  // DataTable columns for tracked jobs (memoized to avoid re-creating heavy accessors on unrelated state changes)
+  const getJobRowId = useCallback((row: Job) => row._id || row.id || '', [])
+
+  const columns = useMemo(
+    () => [
     {
       header: 'Job Title & Company',
       accessor: (row: Job) => (
@@ -554,7 +559,9 @@ export const Jobs: React.FC = () => {
         )
       }
     }
-  ]
+  ],
+    [bulkApplyMutation.isPending, applyingJobId, deleteJobMutation.isPending]
+  )
 
   const addJobFooter = (
     <div className="flex items-center space-x-2">
@@ -855,11 +862,11 @@ export const Jobs: React.FC = () => {
               data={jobs}
               pageSize={10}
               searchPlaceholder="Search jobs, companies, platforms (LinkedIn, Indeed...), or dates..."
-              searchKeys={['title', 'company', 'location', 'source', 'url', 'postedAt', 'createdAt']}
+              searchKeys={JOB_SEARCH_KEYS}
               selectable
               selectedIds={selectedJobIds}
               onSelectionChange={setSelectedJobIds}
-              getRowId={(row) => row._id || row.id || ''}
+              getRowId={getJobRowId}
               renderBulkActions={(selectedIds, clearSelection) => (
                 <div className="flex items-center gap-2">
                   <Button

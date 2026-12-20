@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { Button } from './Button'
 import { Select } from './Select'
@@ -27,6 +27,57 @@ export interface DataTableProps<T extends Record<string, any>> {
   renderBulkActions?: (selectedIds: string[], clearSelection: () => void) => React.ReactNode
 }
 
+interface DataTableRowProps<T extends Record<string, any>> {
+  row: T
+  rowId: string
+  columns: Column<T>[]
+  selectable: boolean
+  isSelected: boolean
+  onToggleRow: (id: string) => void
+}
+
+function DataTableRow<T extends Record<string, any>>({
+  row,
+  rowId,
+  columns,
+  selectable,
+  isSelected,
+  onToggleRow,
+}: DataTableRowProps<T>) {
+  return (
+    <tr
+      className={`hover:bg-slate-50/50 dark:hover:bg-slate-700/30 transition-colors duration-150 ${
+        selectable && isSelected ? 'bg-violet-50/40 dark:bg-violet-900/10' : ''
+      }`}
+    >
+      {selectable && (
+        <td className="px-4 py-4 text-center w-10">
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={() => onToggleRow(rowId)}
+            className="h-4 w-4 text-violet-650 focus:ring-violet-500 border-slate-300 dark:border-slate-700 rounded cursor-pointer"
+          />
+        </td>
+      )}
+      {columns.map((column, colIndex) => {
+        const cellContent =
+          typeof column.accessor === 'function'
+            ? column.accessor(row)
+            : (row[column.accessor] as React.ReactNode)
+
+        return (
+          <td key={colIndex} className="px-6 py-4 text-slate-800 dark:text-slate-200 whitespace-nowrap">
+            {cellContent}
+          </td>
+        )
+      })}
+    </tr>
+  )
+}
+
+const MemoizedDataTableRow = React.memo(DataTableRow) as typeof DataTableRow
+
 export function DataTable<T extends Record<string, any>>({
   columns,
   data,
@@ -48,10 +99,13 @@ export function DataTable<T extends Record<string, any>>({
   const [sortConfig, setSortConfig] = useState<{ key: keyof T; direction: 'asc' | 'desc' } | null>(null)
 
   // Helper to extract string ID from a row
-  const getItemId = (row: T): string => {
-    if (getRowId) return getRowId(row)
-    return String(row._id || row.id || '')
-  }
+  const getItemId = useCallback(
+    (row: T): string => {
+      if (getRowId) return getRowId(row)
+      return String(row._id || row.id || '')
+    },
+    [getRowId]
+  )
 
   // 1. Reset page when search or filter values change
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -115,7 +169,8 @@ export function DataTable<T extends Record<string, any>>({
   }, [filteredData, sortConfig])
 
   // 4. Paginate data (clamp page index if items were deleted on the last page)
-  const totalPages = Math.max(Math.ceil(sortedData.length / pageSize), 1)
+  const safePageSize = Math.max(pageSize, 1)
+  const totalPages = Math.max(Math.ceil(sortedData.length / safePageSize), 1)
   const safeCurrentPage = Math.min(currentPage, totalPages)
 
   useEffect(() => {
@@ -125,39 +180,45 @@ export function DataTable<T extends Record<string, any>>({
   }, [currentPage, totalPages])
 
   const paginatedData = useMemo(() => {
-    const start = (safeCurrentPage - 1) * pageSize
-    const end = start + pageSize
+    const start = (safeCurrentPage - 1) * safePageSize
+    const end = start + safePageSize
     return sortedData.slice(start, end)
-  }, [sortedData, safeCurrentPage, pageSize])
+  }, [sortedData, safeCurrentPage, safePageSize])
+
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
 
   // Row selection computations
   const currentPaginatedIds = useMemo(() => {
     return paginatedData.map(getItemId).filter(Boolean)
-  }, [paginatedData, getRowId])
+  }, [paginatedData, getItemId])
 
   const isAllPaginatedSelected = useMemo(() => {
     if (currentPaginatedIds.length === 0) return false
-    return currentPaginatedIds.every((id) => selectedIds.includes(id))
-  }, [currentPaginatedIds, selectedIds])
+    return currentPaginatedIds.every((id) => selectedIdSet.has(id))
+  }, [currentPaginatedIds, selectedIdSet])
 
-  const handleToggleSelectAll = () => {
+  const handleToggleSelectAll = useCallback(() => {
     if (!onSelectionChange) return
     if (isAllPaginatedSelected) {
-      onSelectionChange(selectedIds.filter((id) => !currentPaginatedIds.includes(id)))
+      const pageSet = new Set(currentPaginatedIds)
+      onSelectionChange(selectedIds.filter((id) => !pageSet.has(id)))
     } else {
       const combined = Array.from(new Set([...selectedIds, ...currentPaginatedIds]))
       onSelectionChange(combined)
     }
-  }
+  }, [onSelectionChange, isAllPaginatedSelected, currentPaginatedIds, selectedIds])
 
-  const handleToggleRow = (id: string) => {
-    if (!onSelectionChange) return
-    if (selectedIds.includes(id)) {
-      onSelectionChange(selectedIds.filter((i) => i !== id))
-    } else {
-      onSelectionChange([...selectedIds, id])
-    }
-  }
+  const handleToggleRow = useCallback(
+    (id: string) => {
+      if (!onSelectionChange) return
+      if (selectedIdSet.has(id)) {
+        onSelectionChange(selectedIds.filter((i) => i !== id))
+      } else {
+        onSelectionChange([...selectedIds, id])
+      }
+    },
+    [onSelectionChange, selectedIdSet, selectedIds]
+  )
 
   const clearSelection = () => {
     onSelectionChange?.([])
@@ -277,35 +338,15 @@ export function DataTable<T extends Record<string, any>>({
                 const rowId = getItemId(row)
 
                 return (
-                  <tr
+                  <MemoizedDataTableRow
                     key={rowId || `row-${rowIndex}`}
-                    className={`hover:bg-slate-50/50 dark:hover:bg-slate-700/30 transition-colors duration-150 ${
-                      selectable && selectedIds.includes(rowId) ? 'bg-violet-50/40 dark:bg-violet-900/10' : ''
-                    }`}
-                  >
-                    {selectable && (
-                      <td className="px-4 py-4 text-center w-10">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(rowId)}
-                          onChange={() => handleToggleRow(rowId)}
-                          className="h-4 w-4 text-violet-650 focus:ring-violet-500 border-slate-300 dark:border-slate-700 rounded cursor-pointer"
-                        />
-                      </td>
-                    )}
-                    {columns.map((column, colIndex) => {
-                      const cellContent =
-                        typeof column.accessor === 'function'
-                          ? column.accessor(row)
-                          : (row[column.accessor] as React.ReactNode)
-
-                      return (
-                        <td key={colIndex} className="px-6 py-4 text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {cellContent}
-                        </td>
-                      )
-                    })}
-                  </tr>
+                    row={row}
+                    rowId={rowId}
+                    columns={columns}
+                    selectable={selectable}
+                    isSelected={selectedIdSet.has(rowId)}
+                    onToggleRow={handleToggleRow}
+                  />
                 )
               })
             )}
@@ -319,11 +360,11 @@ export function DataTable<T extends Record<string, any>>({
           <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             Showing{' '}
             <span className="font-semibold text-slate-800 dark:text-slate-200">
-              {Math.min((safeCurrentPage - 1) * pageSize + 1, sortedData.length)}
+              {Math.min((safeCurrentPage - 1) * safePageSize + 1, sortedData.length)}
             </span>{' '}
             to{' '}
             <span className="font-semibold text-slate-800 dark:text-slate-200">
-              {Math.min(safeCurrentPage * pageSize, sortedData.length)}
+              {Math.min(safeCurrentPage * safePageSize, sortedData.length)}
             </span>{' '}
             of <span className="font-semibold text-slate-800 dark:text-slate-200">{sortedData.length}</span> entries
           </div>

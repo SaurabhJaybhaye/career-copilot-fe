@@ -1,10 +1,10 @@
-import React, { useState } from 'react'
+import React, { useState, useMemo } from 'react'
 import { toast } from 'react-hot-toast'
 import { Send, Check, Copy, Save, Mail, FileText, RefreshCw, Eye, Download, Trash2 } from 'lucide-react'
 import { Button } from '@/components/Button'
 import { TextArea } from '@/components/Input'
 import { Modal } from '@/components/Modal'
-import { DataTable } from '@/components/DataTable'
+import { DataTable, type Column } from '@/components/DataTable'
 import { MarkdownPreview } from '@/components/MarkdownPreview'
 import { useGenerateCoverLetterMutation } from '@/hooks/useAICopilot'
 import {
@@ -129,6 +129,93 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
         Save Copy
       </Button>
     </div>
+  )
+
+  const jobsById = useMemo(
+    () => new Map(jobs.map((j) => [j._id || j.id || '', j])),
+    [jobs]
+  )
+
+  const coverLetterColumns = useMemo<Column<any>[]>(
+    () => [
+      {
+        header: 'Document Title',
+        accessor: (row) => (
+          <button
+            onClick={() => setSelectedLetterId(row._id || row.id)}
+            className="text-left font-bold text-violet-650 hover:text-violet-500 hover:underline dark:text-violet-400 focus:outline-none cursor-pointer flex items-center"
+          >
+            <FileText className="mr-2 h-4 w-4 opacity-80" />
+            {row.title}
+          </button>
+        ),
+        sortable: true,
+        sortKey: 'title',
+      },
+      {
+        header: 'Target Job Context',
+        accessor: (row) => {
+          const job = jobsById.get(row.jobId)
+          return job ? (
+            <span className="font-semibold text-slate-700 dark:text-slate-300">
+              {job.title} at {job.company}
+            </span>
+          ) : (
+            <span className="text-slate-400 italic">Unknown Job context</span>
+          )
+        },
+      },
+      {
+        header: 'Date Saved',
+        accessor: (row) => (
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-semibold">
+            {new Date(row.createdAt).toLocaleDateString(undefined, {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })}
+          </span>
+        ),
+        sortable: true,
+        sortKey: 'createdAt',
+      },
+      {
+        header: 'Actions',
+        accessor: (row) => (
+          <div className="flex items-center space-x-2">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setSelectedLetterId(row._id || row.id)}
+              className="p-1.5 min-h-0"
+              title="Inspect letter"
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
+            <a
+              href={`http://127.0.0.1:5000${row.fileUrl}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center p-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition select-none disabled:opacity-50"
+              title="Download PDF"
+            >
+              <Download className="h-4 w-4" />
+            </a>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => handleDeleteCoverLetter(row._id || row.id)}
+              disabled={deleteCoverLetterMutation.isPending}
+              className="p-1.5 min-h-0"
+              title="Delete letter"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [jobsById, deleteCoverLetterMutation.isPending]
   )
 
   return (
@@ -268,84 +355,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
           </div>
         ) : (
           <DataTable
-            columns={[
-              {
-                header: 'Document Title',
-                accessor: (row) => (
-                  <button
-                    onClick={() => setSelectedLetterId(row._id || row.id)}
-                    className="text-left font-bold text-violet-650 hover:text-violet-500 hover:underline dark:text-violet-400 focus:outline-none cursor-pointer flex items-center"
-                  >
-                    <FileText className="mr-2 h-4 w-4 opacity-80" />
-                    {row.title}
-                  </button>
-                ),
-                sortable: true,
-                sortKey: 'title',
-              },
-              {
-                header: 'Target Job Context',
-                accessor: (row) => {
-                  const job = jobs.find((j) => (j._id || j.id) === row.jobId)
-                  return job ? (
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">
-                      {job.title} at {job.company}
-                    </span>
-                  ) : (
-                    <span className="text-slate-400 italic">Unknown Job context</span>
-                  )
-                },
-              },
-              {
-                header: 'Date Saved',
-                accessor: (row) => (
-                  <span className="text-slate-500 dark:text-slate-400 text-xs font-semibold">
-                    {new Date(row.createdAt).toLocaleDateString(undefined, {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </span>
-                ),
-                sortable: true,
-                sortKey: 'createdAt',
-              },
-              {
-                header: 'Actions',
-                accessor: (row) => (
-                  <div className="flex items-center space-x-2">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      onClick={() => setSelectedLetterId(row._id || row.id)}
-                      className="p-1.5 min-h-0"
-                      title="Inspect letter"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Button>
-                    <a
-                      href={`http://127.0.0.1:5000${row.fileUrl}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center p-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition select-none disabled:opacity-50"
-                      title="Download PDF"
-                    >
-                      <Download className="h-4 w-4" />
-                    </a>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => handleDeleteCoverLetter(row._id || row.id)}
-                      disabled={deleteCoverLetterMutation.isPending}
-                      className="p-1.5 min-h-0"
-                      title="Delete letter"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
+            columns={coverLetterColumns}
             data={savedCoverLetters}
             pageSize={5}
             searchPlaceholder="Search saved letters..."

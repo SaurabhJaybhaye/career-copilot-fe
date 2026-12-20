@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-hot-toast'
 import { 
@@ -90,6 +90,8 @@ const TagManager: React.FC<TagManagerProps> = ({ label, tags, setTags, badgeVari
     </div>
   )
 }
+
+const RESUME_SEARCH_KEYS: (keyof Resume)[] = ['title']
 
 export const ResumeBuilder: React.FC = () => {
   const navigate = useNavigate()
@@ -428,8 +430,11 @@ export const ResumeBuilder: React.FC = () => {
     }))
   }
 
-  // DataTable columns definition
-  const columns = [
+  // DataTable columns definition (memoized across form/editor keystrokes)
+  const getResumeRowId = useCallback((row: Resume) => row._id || row.id || '', [])
+
+  const columns = useMemo(
+    () => [
     {
       header: 'Resume Title',
       accessor: (row: Resume) => (
@@ -504,7 +509,9 @@ export const ResumeBuilder: React.FC = () => {
         </div>
       )
     }
-  ]
+  ],
+    [updateResumeMutation.isPending, deleteResumeMutation.isPending]
+  )
 
   // If in Verify & Save Wizard Mode
   if (verifyingResume) {
@@ -1057,11 +1064,11 @@ export const ResumeBuilder: React.FC = () => {
                 data={resumes}
                 pageSize={5}
                 searchPlaceholder="Search resumes..."
-                searchKeys={['title']}
+                searchKeys={RESUME_SEARCH_KEYS}
                 selectable
                 selectedIds={selectedResumeIds}
                 onSelectionChange={setSelectedResumeIds}
-                getRowId={(row) => row._id || row.id || ''}
+                getRowId={getResumeRowId}
                 renderBulkActions={(selectedIds, clearSelection) => (
                   <Button
                     variant="danger"
