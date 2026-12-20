@@ -211,7 +211,8 @@ export interface FetchExternalJobsPayload {
 }
 
 export interface ScrapedJobItem {
-  _id: string
+  _id?: string
+  clientId?: string
   userId?: string
   title: string
   company: string
@@ -225,11 +226,14 @@ export interface ScrapedJobItem {
   skills: string[]
   technologies?: string[]
   domains?: string[]
-  status: 'active' | 'archived' | 'draft'
+  status?: 'active' | 'archived' | 'draft'
   postedAt?: string
-  createdAt: string
-  updatedAt: string
+  createdAt?: string
+  updatedAt?: string
 }
+
+export const getScrapedJobKey = (job: ScrapedJobItem, index = 0): string =>
+  job._id || job.clientId || `${job.url || `${job.title}-${job.company}`}-${index}`
 
 export interface FetchExternalJobsResponse {
   success: boolean
@@ -308,6 +312,26 @@ export const useClearScrapedJobs = () => {
   }
 }
 
+export const useLinkSavedScrapedJob = () => {
+  const queryClient = useQueryClient()
+
+  return (scrapedKey: string, savedJob: Job) => {
+    const savedId = savedJob._id || savedJob.id
+    if (!savedId) return
+    queryClient.setQueryData<ScrapedJobsCacheState>(SCRAPED_JOBS_QUERY_KEY, (prev) => {
+      const current = prev || readScrapedJobsCache()
+      const updatedJobs = current.jobs.map((item, idx) =>
+        getScrapedJobKey(item, idx) === scrapedKey
+          ? { ...item, _id: savedId, status: savedJob.status }
+          : item
+      )
+      const nextState: ScrapedJobsCacheState = { ...current, jobs: updatedJobs }
+      writeScrapedJobsCache(nextState)
+      return nextState
+    })
+  }
+}
+
 export const useFetchExternalJobsMutation = () => {
   const queryClient = useQueryClient()
 
@@ -318,7 +342,10 @@ export const useFetchExternalJobsMutation = () => {
         payload,
         { timeout: 200000 }
       )
-      return response.data?.jobs || []
+      const rawJobs = response.data?.jobs || []
+      return rawJobs.map((job, idx) =>
+        job._id ? job : { ...job, clientId: `scraped-${Date.now()}-${idx}` }
+      )
     },
     onSuccess: (jobs, variables) => {
       const nextState: ScrapedJobsCacheState = {
@@ -328,8 +355,10 @@ export const useFetchExternalJobsMutation = () => {
       }
       writeScrapedJobsCache(nextState)
       queryClient.setQueryData<ScrapedJobsCacheState>(SCRAPED_JOBS_QUERY_KEY, nextState)
-      queryClient.invalidateQueries({ queryKey: ['jobs'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      if (variables.saveToDb) {
+        queryClient.invalidateQueries({ queryKey: ['jobs'] })
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      }
     },
   })
 }

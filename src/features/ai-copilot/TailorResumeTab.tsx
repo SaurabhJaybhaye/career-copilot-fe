@@ -8,16 +8,28 @@ import { Modal } from '@/components/Modal'
 import { MarkdownPreview } from '@/components/MarkdownPreview'
 import { useTailorResumeMutation, useSaveTailoredResumeMutation } from '@/hooks/useAICopilot'
 
+export interface TailoredResumeDraft {
+  tailoredContent: string
+  skills: string[]
+  technologies: string[]
+  domains: string[]
+  saveTitle?: string
+}
+
 interface TailorResumeTabProps {
   selectedResumeId: string
   selectedJobId: string
   activeJob?: { company: string; title: string }
+  draft?: TailoredResumeDraft | null
+  onDraftChange?: (draft: TailoredResumeDraft) => void
 }
 
 export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
   selectedResumeId,
   selectedJobId,
   activeJob,
+  draft,
+  onDraftChange,
 }) => {
   const tailorResumeMutation = useTailorResumeMutation()
   const saveTailoredResumeMutation = useSaveTailoredResumeMutation()
@@ -31,6 +43,12 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
   const [saveTitle, setSaveTitle] = useState('')
   const [tailorViewMode, setTailorViewMode] = useState<'edit' | 'preview'>('preview')
 
+  const defaultCompanyTitle = `Tailored Resume${activeJob ? ` - ${activeJob.company}` : ''}${activeJob ? ` (${activeJob.title})` : ''}`
+  const activeTailoredText = draft?.tailoredContent ?? tailoredText
+  const activeTailoredSkills = draft?.skills ?? tailoredSkills
+  const activeTailoredTech = draft?.technologies ?? tailoredTech
+  const activeTailoredDomains = draft?.domains ?? tailoredDomains
+
   const handleTailorResume = () => {
     if (!selectedResumeId || !selectedJobId) return
     tailorResumeMutation.mutate(
@@ -41,15 +59,20 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
       },
       {
         onSuccess: (res) => {
-          setTailoredText(res.tailoredContent)
-          setTailoredSkills(res.skills || [])
-          setTailoredTech(res.technologies || [])
-          setTailoredDomains(res.domains || [])
+          const nextDraft: TailoredResumeDraft = {
+            tailoredContent: res.tailoredContent,
+            skills: res.skills || [],
+            technologies: res.technologies || [],
+            domains: res.domains || [],
+            saveTitle: defaultCompanyTitle,
+          }
+          setTailoredText(nextDraft.tailoredContent)
+          setTailoredSkills(nextDraft.skills)
+          setTailoredTech(nextDraft.technologies)
+          setTailoredDomains(nextDraft.domains)
           setTailorViewMode('preview')
-
-          const companyStr = activeJob ? ` - ${activeJob.company}` : ''
-          const roleStr = activeJob ? ` (${activeJob.title})` : ''
-          setSaveTitle(`Tailored Resume${companyStr}${roleStr}`)
+          setSaveTitle(defaultCompanyTitle)
+          onDraftChange?.(nextDraft)
 
           toast.success('Tailored resume drafted successfully!')
         },
@@ -62,17 +85,17 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
 
   const handleSaveTailoredResume = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedResumeId || !selectedJobId || !tailoredText) return
+    if (!selectedResumeId || !selectedJobId || !activeTailoredText) return
 
     try {
       await saveTailoredResumeMutation.mutateAsync({
         resumeId: selectedResumeId,
         jobId: selectedJobId,
-        tailoredContent: tailoredText,
+        tailoredContent: activeTailoredText,
         title: saveTitle.trim() || undefined,
-        skills: tailoredSkills,
-        technologies: tailoredTech,
-        domains: tailoredDomains,
+        skills: activeTailoredSkills,
+        technologies: activeTailoredTech,
+        domains: activeTailoredDomains,
       })
       toast.success('Tailored resume saved to your Resume Manager!')
       setIsSaveModalOpen(false)
@@ -149,7 +172,7 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
 
         {/* Output viewer */}
         <div className="lg:col-span-2 flex flex-col space-y-4">
-          {tailoredText ? (
+          {activeTailoredText ? (
             <div className="flex-1 flex flex-col space-y-3">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-3">
@@ -183,7 +206,7 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => handleCopyText(tailoredText)}
+                    onClick={() => handleCopyText(activeTailoredText)}
                     icon={<Copy className="h-3.5 w-3.5" />}
                   >
                     Copy Draft
@@ -191,7 +214,12 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => setIsSaveModalOpen(true)}
+                    onClick={() => {
+                      if (!saveTitle && (draft?.saveTitle || defaultCompanyTitle)) {
+                        setSaveTitle(draft?.saveTitle || defaultCompanyTitle)
+                      }
+                      setIsSaveModalOpen(true)
+                    }}
                     icon={<Save className="h-3.5 w-3.5" />}
                     className="!bg-emerald-600 hover:!bg-emerald-700 dark:!bg-emerald-500 dark:hover:!bg-emerald-600 border-none"
                   >
@@ -203,42 +231,52 @@ export const TailorResumeTab: React.FC<TailorResumeTabProps> = ({
               {tailorViewMode === 'edit' ? (
                 <TextArea
                   className="font-mono text-xs flex-1 min-h-[300px] bg-slate-900/5 text-slate-800 dark:bg-slate-900/60 dark:text-slate-100"
-                  value={tailoredText}
-                  onChange={(e) => setTailoredText(e.target.value)}
+                  value={activeTailoredText}
+                  onChange={(e) => {
+                    const updatedContent = e.target.value
+                    setTailoredText(updatedContent)
+                    onDraftChange?.({
+                      tailoredContent: updatedContent,
+                      skills: activeTailoredSkills,
+                      technologies: activeTailoredTech,
+                      domains: activeTailoredDomains,
+                      saveTitle: draft?.saveTitle || defaultCompanyTitle,
+                    })
+                  }}
                   rows={14}
                 />
               ) : (
-                <MarkdownPreview content={tailoredText} className="flex-1 min-h-[300px]" />
+                <MarkdownPreview content={activeTailoredText} className="flex-1 min-h-[300px]" />
               )}
 
               {/* Extracted Metadata Preview */}
-              {(tailoredSkills.length > 0 || tailoredTech.length > 0 || tailoredDomains.length > 0) && (
+              {(activeTailoredSkills.length > 0 || activeTailoredTech.length > 0 || activeTailoredDomains.length > 0) && (
                 <div className="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-slate-100 dark:border-slate-700 text-xs space-y-2">
                   <span className="font-extrabold text-slate-700 dark:text-slate-300">Parsed Tags to Register:</span>
-                  {tailoredSkills.length > 0 && (
+                  {activeTailoredSkills.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 mt-1">
                       <span className="font-semibold text-slate-400 mr-1">Skills:</span>
-                      {tailoredSkills.map((s, idx) => (
+                      {activeTailoredSkills.map((s, idx) => (
                         <Badge key={idx} variant="offer" className="text-[10px]">
                           {s}
                         </Badge>
                       ))}
                     </div>
                   )}
-                  {tailoredTech.length > 0 && (
+                  {activeTailoredTech.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 mt-1">
                       <span className="font-semibold text-slate-400 mr-1">Tech:</span>
-                      {tailoredTech.map((t, idx) => (
+                      {activeTailoredTech.map((t, idx) => (
                         <Badge key={idx} variant="interview" className="text-[10px]">
                           {t}
                         </Badge>
                       ))}
                     </div>
                   )}
-                  {tailoredDomains.length > 0 && (
+                  {activeTailoredDomains.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 mt-1">
                       <span className="font-semibold text-slate-400 mr-1">Domains:</span>
-                      {tailoredDomains.map((d, idx) => (
+                      {activeTailoredDomains.map((d, idx) => (
                         <Badge key={idx} variant="applied" className="text-[10px]">
                           {d}
                         </Badge>

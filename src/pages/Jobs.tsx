@@ -16,6 +16,7 @@ import {
   useJobsQuery, 
   useScrapedJobsQuery,
   useClearScrapedJobs,
+  useLinkSavedScrapedJob,
   useJobDetailsQuery,
   useCreateJobMutation, 
   useUpdateJobMutation,
@@ -24,8 +25,9 @@ import {
   useMatchResumesMutation, 
   useFetchExternalJobsMutation,
   useExtractJobKeywordsMutation,
+  getScrapedJobKey,
 } from '@/hooks/useJobs'
-import type { Job, MatchResult, FetchExternalJobsPayload } from '@/hooks/useJobs'
+import type { Job, MatchResult, FetchExternalJobsPayload, ScrapedJobItem } from '@/hooks/useJobs'
 import { useBulkApplyMutation } from '@/hooks/useApplications'
 import type { BulkApplyBatchStatus } from '@/hooks/useApplications'
 
@@ -51,9 +53,11 @@ export const Jobs: React.FC = () => {
   // External Scraper state (persisted across route changes in React Query + sessionStorage)
   const { data: scrapedCache } = useScrapedJobsQuery()
   const clearScrapedJobs = useClearScrapedJobs()
+  const linkSavedScrapedJob = useLinkSavedScrapedJob()
   const scrapedJobs = scrapedCache.jobs
   const hasSearchedExternal = scrapedCache.hasSearched
   const [selectedScrapedJobIds, setSelectedScrapedJobIds] = useState<string[]>([])
+  const [savingScrapedKey, setSavingScrapedKey] = useState<string | null>(null)
 
   // Bulk selection state
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([])
@@ -135,12 +139,83 @@ export const Jobs: React.FC = () => {
     }
   }
 
-  const handleTailorResume = (jobId: string) => {
-    navigate(`/copilot?jobId=${jobId}`)
+  const findSavedJobIdForScraped = useCallback(
+    (item: ScrapedJobItem): string | null => {
+      if (item._id) return item._id
+      const normalizedUrl = item.url?.trim().toLowerCase()
+      const existing = jobs.find((j) => {
+        if (normalizedUrl && j.url?.trim().toLowerCase() === normalizedUrl) return true
+        return (
+          j.title.trim().toLowerCase() === item.title.trim().toLowerCase() &&
+          j.company.trim().toLowerCase() === item.company.trim().toLowerCase()
+        )
+      })
+      return existing ? existing._id || existing.id || null : null
+    },
+    [jobs]
+  )
+
+  const ensureScrapedJobSaved = useCallback(
+    async (item: ScrapedJobItem, idxKey?: string): Promise<string | null> => {
+      const existingId = findSavedJobIdForScraped(item)
+      if (existingId) return existingId
+
+      const key = idxKey || getScrapedJobKey(item)
+      setSavingScrapedKey(key)
+      try {
+        const created = await createJobMutation.mutateAsync({
+          title: item.title.trim(),
+          company: item.company.trim(),
+          location: item.location?.trim() || undefined,
+          salary: item.salary?.trim() || undefined,
+          url: item.url?.trim() || undefined,
+          source: item.source || 'linkedin',
+          status: 'active',
+          description: item.description?.trim() || `${item.title} at ${item.company}`,
+        })
+        if (created) {
+          linkSavedScrapedJob(key, created)
+          return created._id || created.id || null
+        }
+        return null
+      } finally {
+        setSavingScrapedKey(null)
+      }
+    },
+    [createJobMutation, findSavedJobIdForScraped, linkSavedScrapedJob]
+  )
+
+  const handleSaveScrapedJob = async (item: ScrapedJobItem, idxKey?: string) => {
+    try {
+      const savedId = await ensureScrapedJobSaved(item, idxKey)
+      if (savedId) {
+        toast.success('Job saved to Tracked Target Jobs!')
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to save job.'))
+    }
   }
 
-  const handleMatchResumes = (jobId: string) => {
-    openJobInspector(jobId)
+  const handleTailorResume = async (item: ScrapedJobItem, idxKey?: string) => {
+    try {
+      const savedId = await ensureScrapedJobSaved(item, idxKey)
+      if (savedId) {
+        navigate(`/copilot?jobId=${savedId}`)
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to open job in AI Copilot.'))
+    }
+  }
+
+  const handleMatchResumes = async (item: ScrapedJobItem, idxKey?: string) => {
+    try {
+      const savedId = await ensureScrapedJobSaved(item, idxKey)
+      if (savedId) {
+        openJobInspector(savedId)
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to prepare job diagnostics.'))
+    }
   }
 
   const handleExtractKeywords = async (jobId: string) => {
@@ -370,9 +445,45 @@ export const Jobs: React.FC = () => {
     }
   }, [mutateBulkApplyAsync, showApplyOutcomeToast])
 
-  const handleToggleSelectScraped = (jobId: string) => {
+  const handleBulkApplyScraped = async (selectedKeys: string[]) => {
+    if (selectedKeys.length === 0) return
+
+    try {
+      const resolvedIds: string[] = []
+      for (let i = 0; i < scrapedJobs.length; i++) {
+        const item = scrapedJobs[i]
+        const key = getScrapedJobKey(item, i)
+        if (!selectedKeys.includes(key)) continue
+        const savedId = await ensureScrapedJobSaved(item, key)
+        if (savedId) {
+          resolvedIds.push(savedId)
+        }
+      }
+      if (resolvedIds.length > 0) {
+        await handleBulkApply(resolvedIds)
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to prepare selected jobs for auto-apply.'))
+    }
+  }
+
+  const handleDirectApplyScraped = async (item: ScrapedJobItem, idxKey: string) => {
+    setApplyingJobId(idxKey)
+    try {
+      const savedId = await ensureScrapedJobSaved(item, idxKey)
+      if (savedId) {
+        await handleDirectApplySingle(savedId)
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to apply.'))
+    } finally {
+      setApplyingJobId(null)
+    }
+  }
+
+  const handleToggleSelectScraped = (jobKey: string) => {
     setSelectedScrapedJobIds((prev) =>
-      prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId]
+      prev.includes(jobKey) ? prev.filter((id) => id !== jobKey) : [...prev, jobKey]
     )
   }
 
@@ -380,7 +491,7 @@ export const Jobs: React.FC = () => {
     if (selectedScrapedJobIds.length === scrapedJobs.length) {
       setSelectedScrapedJobIds([])
     } else {
-      setSelectedScrapedJobIds(scrapedJobs.map((j) => j._id))
+      setSelectedScrapedJobIds(scrapedJobs.map((j, idx) => getScrapedJobKey(j, idx)))
     }
   }
 
@@ -791,7 +902,7 @@ export const Jobs: React.FC = () => {
                         variant="primary"
                         size="sm"
                         isLoading={bulkApplyMutation.isPending}
-                        onClick={() => handleBulkApply(selectedScrapedJobIds)}
+                        onClick={() => handleBulkApplyScraped(selectedScrapedJobIds)}
                         className="!py-1.5 !px-3.5 text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white shadow-sm flex items-center gap-1.5"
                       >
                         <Zap className="h-3.5 w-3.5 fill-white" />{' '}
@@ -814,18 +925,25 @@ export const Jobs: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {scrapedJobs.map((job) => (
-                    <ExternalJobCard
-                      key={job._id}
-                      job={job}
-                      selected={selectedScrapedJobIds.includes(job._id)}
-                      onToggleSelect={handleToggleSelectScraped}
-                      onDirectApply={handleDirectApplySingle}
-                      isApplying={bulkApplyMutation.isPending && applyingJobId === job._id}
-                      onMatchResumes={handleMatchResumes}
-                      onTailorResume={handleTailorResume}
-                    />
-                  ))}
+                  {scrapedJobs.map((job, idx) => {
+                    const cardKey = getScrapedJobKey(job, idx)
+                    const isSaved = Boolean(findSavedJobIdForScraped(job))
+                    return (
+                      <ExternalJobCard
+                        key={cardKey}
+                        job={job}
+                        selected={selectedScrapedJobIds.includes(cardKey)}
+                        isSaved={isSaved}
+                        isSaving={savingScrapedKey === cardKey}
+                        onSaveJob={(item) => handleSaveScrapedJob(item, cardKey)}
+                        onToggleSelect={handleToggleSelectScraped}
+                        onDirectApply={(item) => handleDirectApplyScraped(item, cardKey)}
+                        isApplying={bulkApplyMutation.isPending && applyingJobId === cardKey}
+                        onMatchResumes={(item) => handleMatchResumes(item, cardKey)}
+                        onTailorResume={(item) => handleTailorResume(item, cardKey)}
+                      />
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -1205,10 +1323,14 @@ export const Jobs: React.FC = () => {
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => navigate(`/copilot?jobId=${selectedJobId}`)}
+                    onClick={() =>
+                      navigate(
+                        `/copilot?jobId=${selectedJobId}${matches[0]?.resumeId ? `&resumeId=${matches[0].resumeId}` : ''}&tab=tailor`
+                      )
+                    }
                     className="flex items-center gap-1.5 text-xs"
                   >
-                    <Sparkles className="h-4 w-4" /> Open in AI Copilot
+                    <Sparkles className="h-4 w-4" /> Tailor &amp; Prepare
                   </Button>
                 </div>
               </div>
@@ -1340,16 +1462,26 @@ export const Jobs: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* AI Action */}
-                    <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex justify-end">
+                    {/* AI & Apply Actions */}
+                    <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-end gap-2">
+                      {selectedJobId && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => handleDirectApplySingle(selectedJobId)}
+                          isLoading={bulkApplyMutation.isPending && applyingJobId === selectedJobId}
+                          icon={<Zap className="h-4 w-4 text-violet-600" />}
+                        >
+                          Direct Apply Now
+                        </Button>
+                      )}
                       <Button
                         variant="primary"
                         onClick={() => {
-                          navigate(`/copilot?jobId=${selectedJobId}&resumeId=${selectedMatch.resumeId}`)
+                          navigate(`/copilot?jobId=${selectedJobId}&resumeId=${selectedMatch.resumeId}&tab=tailor`)
                         }}
                         className="flex items-center gap-1.5"
                       >
-                        <Sparkles className="h-4 w-4" /> Open in AI Copilot
+                        <Sparkles className="h-4 w-4" /> Tailor &amp; Prepare
                       </Button>
                     </div>
                   </div>
@@ -1380,8 +1512,11 @@ export const Jobs: React.FC = () => {
               size="sm"
               isLoading={bulkApplyMutation.isPending}
               onClick={() => {
-                const ids = activeTab === 'scraper' ? selectedScrapedJobIds : selectedJobIds
-                handleBulkApply(ids)
+                if (activeTab === 'scraper') {
+                  handleBulkApplyScraped(selectedScrapedJobIds)
+                } else {
+                  handleBulkApply(selectedJobIds)
+                }
               }}
               className="!py-1.5 !px-3.5 text-xs font-extrabold bg-violet-600 hover:bg-violet-500 shadow-md flex items-center gap-1.5"
             >

@@ -29,6 +29,7 @@ export const ExternalJobSearchFilter: React.FC<ExternalJobSearchFilterProps> = (
     'internship' | 'entry_level' | 'associate' | 'mid_senior' | 'director' | 'executive' | ''
   >(initialValues?.experienceLevel ?? '')
   const [limit, setLimit] = useState<number>(initialValues?.limit ?? 10)
+  const [saveToDb, setSaveToDb] = useState<boolean>(initialValues?.saveToDb ?? false)
   const [titleError, setTitleError] = useState('')
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -46,7 +47,7 @@ export const ExternalJobSearchFilter: React.FC<ExternalJobSearchFilterProps> = (
       postedOn: postedOn || undefined,
       experienceLevel: experienceLevel || undefined,
       limit: Math.min(Math.max(Number(limit) || 10, 1), 50),
-      saveToDb: true,
+      saveToDb,
     }
 
     onSearch(payload)
@@ -165,8 +166,18 @@ export const ExternalJobSearchFilter: React.FC<ExternalJobSearchFilterProps> = (
           </div>
         </div>
 
-        {/* Submit Actions */}
-        <div className="flex items-center justify-end pt-2">
+        {/* Submit Actions & Auto-Save Opt-In */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700/60">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={saveToDb}
+              onChange={(e) => setSaveToDb(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer accent-violet-600"
+            />
+            <span>Auto-save every search result to Tracked Target Jobs (keep off to save only picks you like)</span>
+          </label>
+
           <Button
             type="submit"
             variant="primary"

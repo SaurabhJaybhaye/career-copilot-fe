@@ -13,7 +13,9 @@ import {
   MessageSquare,
   TrendingUp,
   Bookmark,
-  Image as ImageIcon
+  Image as ImageIcon,
+  RefreshCw,
+  CheckCircle2
 } from 'lucide-react'
 import axiosInstance from '@/services/axios'
 import { API_ENDPOINTS } from '@/services/endpoints'
@@ -28,7 +30,8 @@ import {
   useApplicationsQuery, 
   useCreateApplicationMutation, 
   useUpdateApplicationStatusMutation, 
-  useDeleteApplicationMutation 
+  useDeleteApplicationMutation,
+  useBulkApplyMutation
 } from '@/hooks/useApplications'
 import { useJobsQuery } from '@/hooks/useJobs'
 import { useResumesQuery } from '@/hooks/useResumes'
@@ -52,6 +55,7 @@ export const Applications: React.FC = () => {
   const createApplicationMutation = useCreateApplicationMutation()
   const updateStatusMutation = useUpdateApplicationStatusMutation()
   const deleteApplicationMutation = useDeleteApplicationMutation()
+  const bulkApplyMutation = useBulkApplyMutation()
 
   // Modal / Drawer state controls
   const [isAddOpen, setIsAddOpen] = useState(false)
@@ -266,6 +270,53 @@ export const Applications: React.FC = () => {
       toast.error(getErrorMessage(err, 'Failed to load submission screenshot.'))
     } finally {
       setIsLoadingScreenshot(false)
+    }
+  }
+
+  const handleRetryAutoApply = async () => {
+    if (!activeApp) return
+    const targetJobId = activeApp.jobId?._id || activeApp.jobId?.id
+    if (!targetJobId) {
+      toast.error('Linked job record not found for retry.')
+      return
+    }
+    const targetResumeId = activeApp.resumeId?._id || activeApp.resumeId?.id || undefined
+    try {
+      const result = await bulkApplyMutation.mutateAsync({
+        jobIds: [targetJobId],
+        resumeId: targetResumeId,
+        note: 'Retried 1-Click Auto-Apply from Applications inspector',
+      })
+      if (result.appliedCount > 0) {
+        toast.success('Auto-apply succeeded and moved to Applied!')
+      } else {
+        const reason = result.submissionResults?.[0]?.message
+        toast.error(reason ? `Needs manual action: ${reason}` : 'Auto-apply still paused. Open posting manually to finish.')
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to retry auto-apply.'))
+    }
+  }
+
+  const handleOpenAndMarkApplied = async () => {
+    if (!activeApp) return
+    const appId = activeApp._id || activeApp.id
+    if (!appId) return
+    const targetUrl = activeApp.jobId?.url
+    if (targetUrl) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer')
+    }
+    try {
+      await updateStatusMutation.mutateAsync({
+        id: appId,
+        status: 'applied',
+        note: targetUrl
+          ? 'Opened job posting in browser and marked as applied'
+          : 'Marked as applied manually',
+      })
+      toast.success('Application moved to Applied!')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to mark application as applied.'))
     }
   }
 
@@ -672,6 +723,48 @@ export const Applications: React.FC = () => {
                 </a>
               )}
             </div>
+
+            {/* Quick Recovery Actions when paused, failed, or saved */}
+            {(activeApp.status === 'saved' ||
+              activeApp.submissionStatus === 'requires_action' ||
+              activeApp.submissionStatus === 'failed' ||
+              activeApp.submissionStatus === 'form_opened') && (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                    {activeApp.submissionStatus === 'failed'
+                      ? 'Auto-Apply Failed'
+                      : activeApp.submissionStatus === 'requires_action' || activeApp.submissionStatus === 'form_opened'
+                        ? 'Needs Action to Finish Applying'
+                        : 'Saved — Ready to Apply'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleRetryAutoApply}
+                    isLoading={bulkApplyMutation.isPending}
+                    icon={<RefreshCw className="h-3.5 w-3.5" />}
+                    className="!py-1.5 !px-3 text-xs font-bold"
+                  >
+                    Retry Auto-Apply
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={handleOpenAndMarkApplied}
+                    isLoading={updateStatusMutation.isPending}
+                    icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                    className="!py-1.5 !px-3 text-xs font-bold"
+                  >
+                    {activeApp.jobId?.url ? 'Open Posting & Mark Applied' : 'Mark Applied'}
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {/* Linked Resume */}
             {activeApp.resumeId ? (

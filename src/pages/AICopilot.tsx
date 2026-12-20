@@ -1,18 +1,32 @@
 import React, { useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
-import { Sparkles, Brain, FileText, Briefcase } from 'lucide-react'
+import { toast } from 'react-hot-toast'
+import { Sparkles, Brain, FileText, Briefcase, CheckCircle2, Save, Wand2 } from 'lucide-react'
+import { Button } from '@/components/Button'
 import { Select } from '@/components/Select'
 import { useResumesQuery } from '@/hooks/useResumes'
 import { useJobsQuery } from '@/hooks/useJobs'
+import {
+  useSkillGapQuery,
+  useTailorResumeMutation,
+  useSaveTailoredResumeMutation,
+  useGenerateCoverLetterMutation,
+} from '@/hooks/useAICopilot'
+import { useSaveCoverLetterMutation } from '@/hooks/useCoverLetters'
 import { SkillGapTab } from '@/features/ai-copilot/SkillGapTab'
-import { TailorResumeTab } from '@/features/ai-copilot/TailorResumeTab'
-import { CoverLetterTab } from '@/features/ai-copilot/CoverLetterTab'
+import { TailorResumeTab, type TailoredResumeDraft } from '@/features/ai-copilot/TailorResumeTab'
+import { CoverLetterTab, type CoverLetterDraft } from '@/features/ai-copilot/CoverLetterTab'
 import { ReferralTab } from '@/features/ai-copilot/ReferralTab'
+import { getErrorMessage } from '@/utils/error'
+
+type CopilotTab = 'skill-gap' | 'tailor' | 'cover-letter' | 'referral'
+type PrepareStep = 'idle' | 'skill-gap' | 'tailor' | 'cover-letter' | 'saving'
 
 export const AICopilot: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const paramResumeId = searchParams.get('resumeId') || ''
   const paramJobId = searchParams.get('jobId') || ''
+  const paramTab = searchParams.get('tab') as CopilotTab | null
 
   // Data queries
   const { data: resumes = [], isLoading: isResumesLoading } = useResumesQuery()
@@ -21,7 +35,16 @@ export const AICopilot: React.FC = () => {
   // State controls for manually selected IDs
   const [selectedResumeIdState, setSelectedResumeIdState] = useState<string>('')
   const [selectedJobIdState, setSelectedJobIdState] = useState<string>('')
-  const [activeTab, setActiveTab] = useState<'skill-gap' | 'tailor' | 'cover-letter' | 'referral'>('skill-gap')
+  const [activeTab, setActiveTab] = useState<CopilotTab>(() =>
+    paramTab && ['skill-gap', 'tailor', 'cover-letter', 'referral'].includes(paramTab)
+      ? paramTab
+      : 'skill-gap'
+  )
+
+  // Bundle preparation state keyed by `${resumeId}:${jobId}`
+  const [prepareStep, setPrepareStep] = useState<PrepareStep>('idle')
+  const [tailorDraftsByPair, setTailorDraftsByPair] = useState<Record<string, TailoredResumeDraft>>({})
+  const [coverLetterDraftsByPair, setCoverLetterDraftsByPair] = useState<Record<string, CoverLetterDraft>>({})
 
   // Derive active selection cleanly without triggering set-state-in-effect anti-patterns
   const effectiveResumeId =
@@ -39,6 +62,19 @@ export const AICopilot: React.FC = () => {
     jobs[0]?._id ||
     jobs[0]?.id ||
     ''
+
+  const pairKey = `${effectiveResumeId}:${effectiveJobId}`
+  const activeTailorDraft = tailorDraftsByPair[pairKey] || null
+  const activeCoverLetterDraft = coverLetterDraftsByPair[pairKey] || null
+
+  const { data: skillGapData, refetch: refetchSkillGap } = useSkillGapQuery(
+    effectiveResumeId || null,
+    effectiveJobId || null
+  )
+  const tailorResumeMutation = useTailorResumeMutation()
+  const saveTailoredResumeMutation = useSaveTailoredResumeMutation()
+  const generateCoverLetterMutation = useGenerateCoverLetterMutation()
+  const saveCoverLetterMutation = useSaveCoverLetterMutation()
 
   // Event handlers
   const handleResumeSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -77,6 +113,102 @@ export const AICopilot: React.FC = () => {
 
   const isSelectionActive = !!effectiveResumeId && !!effectiveJobId
 
+  const handleAutoPrepareBundle = async () => {
+    if (!effectiveResumeId || !effectiveJobId || prepareStep !== 'idle') return
+
+    const companyStr = activeJob ? ` - ${activeJob.company}` : ''
+    const roleStr = activeJob ? ` (${activeJob.title})` : ''
+
+    try {
+      setPrepareStep('skill-gap')
+      await refetchSkillGap()
+
+      setPrepareStep('tailor')
+      const tailored = await tailorResumeMutation.mutateAsync({
+        resumeId: effectiveResumeId,
+        jobId: effectiveJobId,
+      })
+      setTailorDraftsByPair((prev) => ({
+        ...prev,
+        [pairKey]: {
+          tailoredContent: tailored.tailoredContent,
+          skills: tailored.skills || [],
+          technologies: tailored.technologies || [],
+          domains: tailored.domains || [],
+          saveTitle: `Tailored Resume${companyStr}${roleStr}`,
+        },
+      }))
+
+      setPrepareStep('cover-letter')
+      const letterText = await generateCoverLetterMutation.mutateAsync({
+        resumeId: effectiveResumeId,
+        jobId: effectiveJobId,
+      })
+      setCoverLetterDraftsByPair((prev) => ({
+        ...prev,
+        [pairKey]: {
+          content: letterText,
+          saveTitle: `Cover Letter${companyStr}${roleStr}`,
+        },
+      }))
+
+      toast.success('Application bundle ready! Review your tailored CV and cover letter below.')
+      setActiveTab('tailor')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to prepare complete application bundle.'))
+    } finally {
+      setPrepareStep('idle')
+    }
+  }
+
+  const handleSavePreparedBundle = async () => {
+    if (!effectiveResumeId || !effectiveJobId) return
+    if (!activeTailorDraft && !activeCoverLetterDraft) return
+
+    try {
+      setPrepareStep('saving')
+      const actions: string[] = []
+
+      if (activeTailorDraft) {
+        await saveTailoredResumeMutation.mutateAsync({
+          resumeId: effectiveResumeId,
+          jobId: effectiveJobId,
+          tailoredContent: activeTailorDraft.tailoredContent,
+          title: activeTailorDraft.saveTitle,
+          skills: activeTailorDraft.skills,
+          technologies: activeTailorDraft.technologies,
+          domains: activeTailorDraft.domains,
+        })
+        actions.push('Tailored CV')
+      }
+
+      if (activeCoverLetterDraft) {
+        await saveCoverLetterMutation.mutateAsync({
+          resumeId: effectiveResumeId,
+          jobId: effectiveJobId,
+          content: activeCoverLetterDraft.content,
+          title: activeCoverLetterDraft.saveTitle,
+        })
+        actions.push('Cover Letter')
+      }
+
+      toast.success(`Saved ${actions.join(' & ')}! Ready to apply in Jobs.`)
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to save prepared bundle.'))
+    } finally {
+      setPrepareStep('idle')
+    }
+  }
+
+  const prepareStepLabel =
+    prepareStep === 'skill-gap'
+      ? '1/3 Checking Skill Gap...'
+      : prepareStep === 'tailor'
+        ? '2/3 Tailoring Resume...'
+        : prepareStep === 'cover-letter'
+          ? '3/3 Drafting Cover Letter...'
+          : 'Auto-Prepare Bundle (Gap + CV + Letter)'
+
   return (
     <div className="space-y-6 text-left">
       {/* Page Header */}
@@ -87,9 +219,22 @@ export const AICopilot: React.FC = () => {
             AI Copilot Engine
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Leverage advanced semantic matching to optimize your applications, tailor resumes, draft cover letters, and build networking messages.
+            Analyze skill fit, tailor your resume, draft a cover letter, and prepare outreach in one place.
           </p>
         </div>
+
+        {isSelectionActive && (
+          <Button
+            variant="primary"
+            onClick={handleAutoPrepareBundle}
+            isLoading={prepareStep !== 'idle' && prepareStep !== 'saving'}
+            disabled={prepareStep === 'saving'}
+            icon={<Wand2 className="h-4 w-4" />}
+            className="whitespace-nowrap shadow-sm"
+          >
+            {prepareStepLabel}
+          </Button>
+        )}
       </div>
 
       {/* Target Setup Panel */}
@@ -138,14 +283,60 @@ export const AICopilot: React.FC = () => {
         </div>
 
         {isSelectionActive && activeResume && activeJob && (
-          <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1">
-              <FileText className="h-3.5 w-3.5" /> Source: {activeResume.title}
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">|</span>
-            <span className="flex items-center gap-1">
-              <Briefcase className="h-3.5 w-3.5" /> Target: {activeJob.title} ({activeJob.company})
-            </span>
+          <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="flex items-center gap-1">
+                <FileText className="h-3.5 w-3.5" /> Source: {activeResume.title}
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+              <span className="flex items-center gap-1">
+                <Briefcase className="h-3.5 w-3.5" /> Target: {activeJob.title} ({activeJob.company})
+              </span>
+            </div>
+
+            {(skillGapData || activeTailorDraft || activeCoverLetterDraft) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {skillGapData && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('skill-gap')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3 w-3 text-emerald-500" /> Fit: {skillGapData.score}%
+                  </button>
+                )}
+                {activeTailorDraft && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('tailor')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3 w-3" /> Tailored CV Draft
+                  </button>
+                )}
+                {activeCoverLetterDraft && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('cover-letter')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3 w-3" /> Cover Letter Draft
+                  </button>
+                )}
+                {(activeTailorDraft || activeCoverLetterDraft) && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={handleSavePreparedBundle}
+                    isLoading={prepareStep === 'saving'}
+                    icon={<Save className="h-3 w-3" />}
+                    className="!py-1 !px-2.5 text-[11px] !bg-emerald-600 hover:!bg-emerald-700 border-none"
+                  >
+                    Save Prepared Copies
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -181,7 +372,7 @@ export const AICopilot: React.FC = () => {
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
               }`}
             >
-              Tailor Resume
+              Tailor Resume{activeTailorDraft ? ' ✓' : ''}
             </button>
             <button
               onClick={() => setActiveTab('cover-letter')}
@@ -191,7 +382,7 @@ export const AICopilot: React.FC = () => {
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
               }`}
             >
-              Cover Letter
+              Cover Letter{activeCoverLetterDraft ? ' ✓' : ''}
             </button>
             <button
               onClick={() => setActiveTab('referral')}
@@ -219,6 +410,10 @@ export const AICopilot: React.FC = () => {
                 selectedResumeId={effectiveResumeId}
                 selectedJobId={effectiveJobId}
                 activeJob={activeJob ? { company: activeJob.company, title: activeJob.title } : undefined}
+                draft={activeTailorDraft}
+                onDraftChange={(next) =>
+                  setTailorDraftsByPair((prev) => ({ ...prev, [pairKey]: next }))
+                }
               />
             )}
 
@@ -228,6 +423,10 @@ export const AICopilot: React.FC = () => {
                 selectedJobId={effectiveJobId}
                 jobs={jobs}
                 activeJob={activeJob ? { company: activeJob.company, title: activeJob.title } : undefined}
+                draft={activeCoverLetterDraft}
+                onDraftChange={(next) =>
+                  setCoverLetterDraftsByPair((prev) => ({ ...prev, [pairKey]: next }))
+                }
               />
             )}
 

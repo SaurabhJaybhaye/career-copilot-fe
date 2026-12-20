@@ -1,25 +1,31 @@
 import React, { useState } from 'react'
-import { Briefcase, MapPin, DollarSign, ExternalLink, Sparkles, ChevronDown, ChevronUp, Zap, FileText, AlertCircle, Calendar } from 'lucide-react'
+import { Briefcase, MapPin, DollarSign, ExternalLink, Sparkles, ChevronDown, ChevronUp, Zap, FileText, AlertCircle, Calendar, Bookmark, Check } from 'lucide-react'
 import { Button } from './Button'
-import type { ScrapedJobItem } from '@/hooks/useJobs'
+import { getScrapedJobKey, type ScrapedJobItem } from '@/hooks/useJobs'
 import { getJobPlatform } from '@/utils/platform'
 
 export interface ExternalJobCardProps {
   job: ScrapedJobItem
   portal?: 'linkedin' | 'indeed'
   selected?: boolean
-  onToggleSelect?: (jobId: string) => void
-  onDirectApply?: (jobId: string) => void
+  isSaved?: boolean
+  isSaving?: boolean
+  onToggleSelect?: (jobKey: string) => void
+  onSaveJob?: (job: ScrapedJobItem) => void
+  onDirectApply?: (job: ScrapedJobItem) => void
   isApplying?: boolean
-  onMatchResumes?: (jobId: string) => void
-  onTailorResume?: (jobId: string) => void
+  onMatchResumes?: (job: ScrapedJobItem) => void
+  onTailorResume?: (job: ScrapedJobItem) => void
 }
 
 export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
   job,
   portal = 'linkedin',
   selected = false,
+  isSaved = false,
+  isSaving = false,
   onToggleSelect,
+  onSaveJob,
   onDirectApply,
   isApplying = false,
   onMatchResumes,
@@ -28,6 +34,7 @@ export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
   const [showInsights, setShowInsights] = useState(true)
   const [showFullDescription, setShowFullDescription] = useState(false)
 
+  const jobKey = getScrapedJobKey(job)
   const platformInfo = getJobPlatform({ source: job.source || portal, url: job.url })
 
   const rawDate = job.postedAt || job.createdAt
@@ -57,7 +64,7 @@ export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
               <input
                 type="checkbox"
                 checked={selected}
-                onChange={() => onToggleSelect(job._id)}
+                onChange={() => onToggleSelect(jobKey)}
                 aria-label={`Select job ${job.title}`}
                 className="mt-1 h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer accent-violet-600 flex-shrink-0"
               />
@@ -193,6 +200,24 @@ export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
       {/* Action Footer */}
       <div className="pt-3 border-t border-slate-100 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
+          {onSaveJob && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isSaved}
+              isLoading={isSaving}
+              onClick={() => onSaveJob(job)}
+              className={`!py-1.5 !px-3 text-xs font-bold flex items-center gap-1 ${
+                isSaved
+                  ? '!bg-emerald-50 !text-emerald-700 !border-emerald-200 dark:!bg-emerald-950/40 dark:!text-emerald-300 dark:!border-emerald-800'
+                  : ''
+              }`}
+              title={isSaved ? 'Already in Tracked Target Jobs' : 'Save to Tracked Target Jobs'}
+            >
+              {isSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+              {isSaved ? 'Saved' : 'Save Job'}
+            </Button>
+          )}
           {/* Apply Direct Link */}
           {job.url && (
             <a
@@ -206,13 +231,13 @@ export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Direct Apply Button */}
           {onDirectApply && (
             <Button
               variant="default"
               size="sm"
-              onClick={() => onDirectApply(job._id)}
+              onClick={() => onDirectApply(job)}
               isLoading={isApplying}
               className="!py-1.5 !px-3 text-xs font-bold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800 flex items-center gap-1 shadow-sm"
               title="Direct auto-apply using default resume"
@@ -226,7 +251,7 @@ export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => onMatchResumes(job._id)}
+              onClick={() => onMatchResumes(job)}
               className="!py-1.5 !px-3 text-xs flex items-center gap-1"
             >
               <FileText className="h-3.5 w-3.5 text-violet-600" /> Match Resumes
@@ -238,7 +263,7 @@ export const ExternalJobCard: React.FC<ExternalJobCardProps> = ({
             <Button
               variant="primary"
               size="sm"
-              onClick={() => onTailorResume(job._id)}
+              onClick={() => onTailorResume(job)}
               className="!py-1.5 !px-3 text-xs flex items-center gap-1"
             >
               <Sparkles className="h-3.5 w-3.5" /> Tailor Resume

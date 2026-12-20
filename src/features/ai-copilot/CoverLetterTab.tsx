@@ -17,11 +17,18 @@ import {
   type CoverLetter,
 } from '@/hooks/useCoverLetters'
 
+export interface CoverLetterDraft {
+  content: string
+  saveTitle?: string
+}
+
 interface CoverLetterTabProps {
   selectedResumeId: string
   selectedJobId: string
   jobs: Array<{ _id?: string; id?: string; title: string; company: string }>
   activeJob?: { company: string; title: string }
+  draft?: CoverLetterDraft | null
+  onDraftChange?: (draft: CoverLetterDraft) => void
 }
 
 export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
@@ -29,6 +36,8 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
   selectedJobId,
   jobs,
   activeJob,
+  draft,
+  onDraftChange,
 }) => {
   const generateCoverLetterMutation = useGenerateCoverLetterMutation()
   const { data: savedCoverLetters = [], isLoading: isSavedLettersLoading } = useCoverLettersQuery()
@@ -42,6 +51,9 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
   const [saveLetterTitle, setSaveLetterTitle] = useState('')
   const [selectedLetterId, setSelectedLetterId] = useState<string | null>(null)
   const [coverLetterViewMode, setCoverLetterViewMode] = useState<'edit' | 'preview'>('preview')
+
+  const defaultLetterTitle = `Cover Letter${activeJob ? ` - ${activeJob.company}` : ''}${activeJob ? ` (${activeJob.title})` : ''}`
+  const activeCoverLetterText = draft?.content ?? coverLetterText
 
   const activeCoverLetter = savedCoverLetters.find((c) => (c._id || c.id) === selectedLetterId)
 
@@ -57,9 +69,8 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
         onSuccess: (text) => {
           setCoverLetterText(text)
           setCoverLetterViewMode('preview')
-          const companyStr = activeJob ? ` - ${activeJob.company}` : ''
-          const roleStr = activeJob ? ` (${activeJob.title})` : ''
-          setSaveLetterTitle(`Cover Letter${companyStr}${roleStr}`)
+          setSaveLetterTitle(defaultLetterTitle)
+          onDraftChange?.({ content: text, saveTitle: defaultLetterTitle })
           toast.success('Cover letter generated!')
         },
         onError: (err) => {
@@ -71,13 +82,13 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
 
   const handleSaveCoverLetter = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedResumeId || !selectedJobId || !coverLetterText) return
+    if (!selectedResumeId || !selectedJobId || !activeCoverLetterText) return
 
     try {
       await saveCoverLetterMutation.mutateAsync({
         resumeId: selectedResumeId,
         jobId: selectedJobId,
-        content: coverLetterText,
+        content: activeCoverLetterText,
         title: saveLetterTitle.trim() || undefined,
       })
       toast.success('Cover letter saved to Manager!')
@@ -264,7 +275,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
 
         {/* Viewer */}
         <div className="lg:col-span-2 flex flex-col space-y-4">
-          {coverLetterText ? (
+          {activeCoverLetterText ? (
             <div className="flex-1 flex flex-col space-y-3">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-3">
@@ -298,7 +309,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => handleCopyText(coverLetterText, setCopiedCoverLetter)}
+                    onClick={() => handleCopyText(activeCoverLetterText, setCopiedCoverLetter)}
                     icon={copiedCoverLetter ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
                   >
                     {copiedCoverLetter ? 'Copied' : 'Copy'}
@@ -306,7 +317,12 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => setIsSaveLetterModalOpen(true)}
+                    onClick={() => {
+                      if (!saveLetterTitle && (draft?.saveTitle || defaultLetterTitle)) {
+                        setSaveLetterTitle(draft?.saveTitle || defaultLetterTitle)
+                      }
+                      setIsSaveLetterModalOpen(true)
+                    }}
                     icon={<Save className="h-3.5 w-3.5" />}
                     className="!bg-emerald-600 hover:!bg-emerald-700 dark:!bg-emerald-500 dark:hover:!bg-emerald-600 border-none"
                   >
@@ -317,12 +333,19 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
               {coverLetterViewMode === 'edit' ? (
                 <TextArea
                   className="font-sans text-xs flex-1 min-h-[300px] leading-relaxed bg-slate-900/5 dark:bg-slate-900/60"
-                  value={coverLetterText}
-                  onChange={(e) => setCoverLetterText(e.target.value)}
+                  value={activeCoverLetterText}
+                  onChange={(e) => {
+                    const updatedContent = e.target.value
+                    setCoverLetterText(updatedContent)
+                    onDraftChange?.({
+                      content: updatedContent,
+                      saveTitle: draft?.saveTitle || defaultLetterTitle,
+                    })
+                  }}
                   rows={14}
                 />
               ) : (
-                <MarkdownPreview content={coverLetterText} className="flex-1 min-h-[300px]" />
+                <MarkdownPreview content={activeCoverLetterText} className="flex-1 min-h-[300px]" />
               )}
             </div>
           ) : (

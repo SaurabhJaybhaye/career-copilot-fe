@@ -117,6 +117,7 @@ export const ResumeBuilder: React.FC = () => {
   // Manage custom upload phase loader messages
   const [uploadPhase, setUploadPhase] = useState<'extracting' | 'parsing'>('extracting')
   const [verifyingResume, setVerifyingResume] = useState<Resume | null>(null)
+  const [showDetailedVerificationForm, setShowDetailedVerificationForm] = useState(false)
 
   // Local form states for verification
   const [editTitle, setEditTitle] = useState('')
@@ -186,6 +187,7 @@ export const ResumeBuilder: React.FC = () => {
     const activeId = resume._id || resume.id
     const normalizedResume = { ...resume, id: activeId }
     setVerifyingResume(normalizedResume)
+    setShowDetailedVerificationForm(false)
     setEditTitle(resume.title || '')
     
     const info = resume.structuredData?.personalInfo || {}
@@ -525,41 +527,121 @@ export const ResumeBuilder: React.FC = () => {
     [updateResumeMutation.isPending, deleteResumeMutation.isPending, handleMakeDefault, handleDelete]
   )
 
+  const handleQuickFinishVerification = () => {
+    toast.success('Resume saved and ready for job matching & Auto-Apply!')
+    setVerifyingResume(null)
+    setShowDetailedVerificationForm(false)
+  }
+
   // If in Verify & Save Wizard Mode
   if (verifyingResume) {
+    const strength = computeResumeStrength()
+
     return (
       <div className="space-y-6 text-left">
         <div className="pb-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between flex-wrap gap-4">
           <div>
             <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Sparkles className="h-7 w-7 text-violet-650 animate-pulse" />
-              Verify & Save Profile Data
+              Resume Parsed &amp; Ready
             </h1>
             <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">
-              Gemini has successfully extracted resume segments. Review the pre-filled fields below, adjust if needed, and finalize.
+              Review the extracted summary below. Click &ldquo;Looks Good, Finish&rdquo; to start matching immediately, or expand all fields to fine-tune.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="default"
               onClick={handleCancelAndDiscard}
               disabled={updateResumeMutation.isPending || deleteResumeMutation.isPending}
             >
-              Cancel & Discard
+              Discard Draft
             </Button>
             <Button
-              type="submit"
-              form="verify-resume-form"
-              variant="primary"
-              isLoading={updateResumeMutation.isPending}
-              icon={<Check className="h-4 w-4" />}
+              type="button"
+              variant="secondary"
+              onClick={() => setShowDetailedVerificationForm((prev) => !prev)}
             >
-              Save & Finalize
+              {showDetailedVerificationForm ? 'Hide Detailed Fields' : 'Review & Edit Extracted Fields'}
             </Button>
+            {showDetailedVerificationForm ? (
+              <Button
+                type="submit"
+                form="verify-resume-form"
+                variant="primary"
+                isLoading={updateResumeMutation.isPending}
+                icon={<Check className="h-4 w-4" />}
+              >
+                Save &amp; Finalize
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleQuickFinishVerification}
+                icon={<Check className="h-4 w-4" />}
+              >
+                Looks Good, Finish
+              </Button>
+            )}
           </div>
         </div>
 
+        {!showDetailedVerificationForm && (
+          <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-700">
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {editTitle || verifyingResume.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {[editName, editEmail, editPhone, editLocation].filter(Boolean).join(' • ') ||
+                    'Parsed document saved cleanly'}
+                </p>
+              </div>
+              <Badge variant={strength.score >= 70 ? 'offer' : 'applied'}>
+                Completeness: {strength.score}%
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-black text-slate-900 dark:text-white">{editSkills.length}</div>
+                <div className="text-[11px] font-semibold text-slate-500">Core Skills</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-black text-slate-900 dark:text-white">{editTechs.length}</div>
+                <div className="text-[11px] font-semibold text-slate-500">Technologies</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-black text-slate-900 dark:text-white">{editExperience.length}</div>
+                <div className="text-[11px] font-semibold text-slate-500">Roles Parsed</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-black text-slate-900 dark:text-white">{editEducation.length}</div>
+                <div className="text-[11px] font-semibold text-slate-500">Education</div>
+              </div>
+            </div>
+
+            {(editSkills.length > 0 || editTechs.length > 0) && (
+              <div className="flex flex-wrap gap-1.5">
+                {[...editSkills, ...editTechs].slice(0, 14).map((tag, i) => (
+                  <Badge key={i} variant="applied" className="text-[11px]">
+                    {tag}
+                  </Badge>
+                ))}
+                {editSkills.length + editTechs.length > 14 && (
+                  <span className="text-[11px] text-slate-400 self-center">
+                    +{editSkills.length + editTechs.length - 14} more
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {showDetailedVerificationForm && (
         <form id="verify-resume-form" onSubmit={handleSaveAndFinalize} className="space-y-6">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
             
@@ -969,6 +1051,7 @@ export const ResumeBuilder: React.FC = () => {
 
           </div>
         </form>
+        )}
       </div>
     )
   }

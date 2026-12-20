@@ -13,7 +13,10 @@ import {
   Clock,
   ArrowUpRight,
   Trash2,
-  Plus
+  Plus,
+  CheckCircle2,
+  Rocket,
+  X
 } from 'lucide-react'
 import { 
   useDashboardSummaryQuery, 
@@ -23,6 +26,8 @@ import {
   useDeleteFollowUpMutation
 } from '@/hooks/useDashboard'
 import { useJobsQuery } from '@/hooks/useJobs'
+import { useResumesQuery } from '@/hooks/useResumes'
+import { useProfileQuery } from '@/hooks/useProfile'
 import { Button } from '@/components/Button'
 import { Input, TextArea } from '@/components/Input'
 import { Select } from '@/components/Select'
@@ -34,9 +39,19 @@ export const Dashboard: React.FC = () => {
   const { data: recentActivity = [], isLoading: isActivityLoading } = useRecentActivityQuery()
   const { data: upcomingActions, isLoading: isUpcomingLoading } = useUpcomingActionsQuery()
   const { data: jobs = [] } = useJobsQuery()
+  const { data: resumes = [] } = useResumesQuery()
+  const { data: profile } = useProfileQuery()
 
   const createFollowUpMutation = useCreateFollowUpMutation()
   const deleteFollowUpMutation = useDeleteFollowUpMutation()
+
+  const [isChecklistDismissed, setIsChecklistDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('career_copilot_onboarding_dismissed') === 'true'
+    } catch {
+      return false
+    }
+  })
 
   // Follow-up form states
   const [isFollowUpOpen, setIsFollowUpOpen] = useState(false)
@@ -138,6 +153,50 @@ export const Dashboard: React.FC = () => {
 
   const followups = upcomingActions?.followups ?? []
 
+  const hasDefaultResume = resumesCount > 0 && (resumes.length === 0 || resumes.some((r) => r.isDefault))
+  const hasAutoApplyProfile = Boolean(
+    profile?.autoApplyProfile?.phone?.trim() && profile?.autoApplyProfile?.location?.trim()
+  )
+  const hasTargetJob = jobsCount > 0
+
+  const onboardingSteps = [
+    {
+      id: 'resume',
+      done: hasDefaultResume,
+      title: '1. Upload & Set Default Resume',
+      description: 'Upload a PDF/DOCX once to unlock keyword matching and 1-click applications.',
+      cta: resumesCount > 0 ? 'Set Default' : 'Upload Resume',
+      to: '/resume-builder',
+    },
+    {
+      id: 'settings',
+      done: hasAutoApplyProfile,
+      title: '2. Complete Auto-Apply Contact Info',
+      description: 'Add your phone & city (and optional LinkedIn li_at cookie) to pre-fill forms.',
+      cta: 'Open Settings',
+      to: '/settings',
+    },
+    {
+      id: 'jobs',
+      done: hasTargetJob,
+      title: '3. Find or Add a Target Job',
+      description: 'Scrape LinkedIn/Indeed or paste a job description to score, tailor, and apply.',
+      cta: 'Explore Jobs',
+      to: '/jobs',
+    },
+  ]
+  const completedStepsCount = onboardingSteps.filter((s) => s.done).length
+  const showOnboardingChecklist = !isChecklistDismissed && completedStepsCount < onboardingSteps.length
+
+  const handleDismissChecklist = () => {
+    setIsChecklistDismissed(true)
+    try {
+      localStorage.setItem('career_copilot_onboarding_dismissed', 'true')
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
 
   return (
     <div className="space-y-8">
@@ -156,6 +215,78 @@ export const Dashboard: React.FC = () => {
           <TrendingUp className="h-64 w-64" />
         </div>
       </div>
+
+      {/* Guided Onboarding Checklist */}
+      {showOnboardingChecklist && (
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-violet-200 dark:border-violet-800/60 shadow-sm text-left space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Rocket className="h-5 w-5 text-violet-600" />
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Get Ready in 2 Minutes
+                </h2>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300">
+                  {completedStepsCount} / {onboardingSteps.length} Complete
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Complete these 3 quick steps once to unlock 1-click AI tailoring and Auto-Apply.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleDismissChecklist}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+              title="Dismiss checklist"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {onboardingSteps.map((step) => (
+              <div
+                key={step.id}
+                className={`p-4 rounded-xl border flex flex-col justify-between gap-3 transition ${
+                  step.done
+                    ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
+                    : 'bg-slate-50/60 dark:bg-slate-900/30 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`h-4 w-4 flex-shrink-0 ${
+                        step.done ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-300 dark:text-slate-600'
+                      }`}
+                    />
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      {step.title}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {step.description}
+                  </p>
+                </div>
+
+                {step.done ? (
+                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    Ready ✓
+                  </span>
+                ) : (
+                  <Link
+                    to={step.to}
+                    className="inline-flex items-center text-xs font-bold text-violet-650 hover:text-violet-500 dark:text-violet-400 hover:underline w-fit"
+                  >
+                    {step.cta} <ChevronRight className="h-3.5 w-3.5 ml-0.5" />
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
